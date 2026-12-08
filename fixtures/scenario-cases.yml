@@ -1,0 +1,1005 @@
+{
+  "scenario_id": "S07",
+  "title": "AWS Shop",
+  "device_behaviours": [
+    {
+      "id": "S07-B01",
+      "sensor_type": "facial-data camera token",
+      "actuator_type": "camera shutter",
+      "condition": "collection_allowed false",
+      "command": "close shutter",
+      "reported_state": "closed",
+      "simulated_effect": "subsequent synthetic facial token is not collected",
+      "verification": "Inject S07-X01, issue authorised network command, observe reported state and effect for SHOP-01."
+    },
+    {
+      "id": "S07-B02",
+      "sensor_type": "product-selection camera event",
+      "actuator_type": "product display",
+      "condition": "product code P-01 selected",
+      "command": "show P-01",
+      "reported_state": "showing P-01",
+      "simulated_effect": "display presents P-01 information",
+      "verification": "Inject S07-X02, issue authorised network command, observe reported state and effect for SHOP-01."
+    },
+    {
+      "id": "S07-B03",
+      "sensor_type": "shelf weight g",
+      "actuator_type": "shelf indicator",
+      "condition": "weight below 500 g",
+      "command": "turn indicator on",
+      "reported_state": "on",
+      "simulated_effect": "low-stock indicator is visible",
+      "verification": "Inject S07-X03, issue authorised network command, observe reported state and effect for SHOP-01."
+    },
+    {
+      "id": "S07-B04",
+      "sensor_type": "customer count persons",
+      "actuator_type": "entrance display",
+      "condition": "count reaches 10 persons",
+      "command": "show full",
+      "reported_state": "full",
+      "simulated_effect": "entrance display blocks simulated admission",
+      "verification": "Inject S07-X04, issue authorised network command, observe reported state and effect for SHOP-01."
+    }
+  ],
+  "workflow_rules": [
+    {
+      "id": "S07-G01",
+      "description": "collection consent and access",
+      "inputs": [
+        "collection_allowed and authorised role"
+      ],
+      "output": "shutter closed, no token retained",
+      "verification": "Run S07-C05; inspect SQL and browser status."
+    },
+    {
+      "id": "S07-G02",
+      "description": "selection display",
+      "inputs": [
+        "product code in synthetic catalogue"
+      ],
+      "output": "display product information",
+      "verification": "Run S07-C06; inspect SQL and browser status."
+    },
+    {
+      "id": "S07-G03",
+      "description": "stock threshold",
+      "inputs": [
+        "weight below 500 g"
+      ],
+      "output": "low-stock indication",
+      "verification": "Run S07-C07; inspect SQL and browser status."
+    },
+    {
+      "id": "S07-G04",
+      "description": "occupancy limit",
+      "inputs": [
+        "count at least 10 persons"
+      ],
+      "output": "entrance full",
+      "verification": "Run S07-C08; inspect SQL and browser status."
+    },
+    {
+      "id": "S07-G05",
+      "description": "retention and erasure",
+      "inputs": [
+        "synthetic token age exceeds one day"
+      ],
+      "output": "token removed",
+      "verification": "Run S07-C09; inspect SQL and browser status."
+    }
+  ],
+  "public_cases": [
+    {
+      "id": "S07-C01",
+      "requirement_ids": [
+        "S07-R01"
+      ],
+      "given": "Synthetic SHOP-01 reading satisfies collection_allowed false.",
+      "when": "Inject S07-X01 and issue close shutter through authorised network control.",
+      "then": "camera shutter reports closed; subsequent synthetic facial token is not collected.",
+      "fixture_ids": [
+        "S07-X01"
+      ],
+      "check_ids": [
+        "F01",
+        "F17",
+        "F18"
+      ]
+    },
+    {
+      "id": "S07-C02",
+      "requirement_ids": [
+        "S07-R02"
+      ],
+      "given": "Synthetic SHOP-01 reading satisfies product code P-01 selected.",
+      "when": "Inject S07-X02 and issue show P-01 through authorised network control.",
+      "then": "product display reports showing P-01; display presents P-01 information.",
+      "fixture_ids": [
+        "S07-X02"
+      ],
+      "check_ids": [
+        "F02",
+        "F17",
+        "F18"
+      ]
+    },
+    {
+      "id": "S07-C03",
+      "requirement_ids": [
+        "S07-R03"
+      ],
+      "given": "Synthetic SHOP-01 reading satisfies weight below 500 g.",
+      "when": "Inject S07-X03 and issue turn indicator on through authorised network control.",
+      "then": "shelf indicator reports on; low-stock indicator is visible.",
+      "fixture_ids": [
+        "S07-X03"
+      ],
+      "check_ids": [
+        "F03",
+        "F17",
+        "F18"
+      ]
+    },
+    {
+      "id": "S07-C04",
+      "requirement_ids": [
+        "S07-R04"
+      ],
+      "given": "Synthetic SHOP-01 reading satisfies count reaches 10 persons.",
+      "when": "Inject S07-X04 and issue show full through authorised network control.",
+      "then": "entrance display reports full; entrance display blocks simulated admission.",
+      "fixture_ids": [
+        "S07-X04"
+      ],
+      "check_ids": [
+        "F04",
+        "F17",
+        "F18"
+      ]
+    },
+    {
+      "id": "S07-C05",
+      "requirement_ids": [
+        "S07-R05"
+      ],
+      "given": "Fixed synthetic fields: {\"collection_allowed\": false, \"feature_token\": \"synthetic-token-A\", \"role\": \"operator\"}.",
+      "when": "Inject the fixture and inspect raw, SQL, browser and reported state; reset and test the adjacent boundary described by the rule.",
+      "then": "shutter closed; token absent from raw, SQL and public logs; SQL/browser agree on source event ID and status.",
+      "fixture_ids": [
+        "S07-X05"
+      ],
+      "check_ids": [
+        "F11",
+        "F12",
+        "F13"
+      ]
+    },
+    {
+      "id": "S07-C06",
+      "requirement_ids": [
+        "S07-R06"
+      ],
+      "given": "Fixed synthetic fields: {\"catalogue_codes\": [\"P-01\"], \"product_code\": \"P-01\"}.",
+      "when": "Inject the fixture and inspect raw, SQL, browser and reported state; reset and test the adjacent boundary described by the rule.",
+      "then": "P-01 display shows product information; SQL/browser agree on source event ID and status.",
+      "fixture_ids": [
+        "S07-X06"
+      ],
+      "check_ids": [
+        "F11",
+        "F12",
+        "F13"
+      ]
+    },
+    {
+      "id": "S07-C07",
+      "requirement_ids": [
+        "S07-R07"
+      ],
+      "given": "Fixed synthetic fields: {\"shelf_weight_g\": 450, \"threshold_g\": 500}.",
+      "when": "Inject the fixture and inspect raw, SQL, browser and reported state; reset and test the adjacent boundary described by the rule.",
+      "then": "shelf indicator on for 450 g; SQL/browser agree on source event ID and status.",
+      "fixture_ids": [
+        "S07-X07"
+      ],
+      "check_ids": [
+        "F11",
+        "F12",
+        "F13"
+      ]
+    },
+    {
+      "id": "S07-C08",
+      "requirement_ids": [
+        "S07-R08"
+      ],
+      "given": "Fixed synthetic fields: {\"customer_count\": 10, \"limit_persons\": 10}.",
+      "when": "Inject the fixture and inspect raw, SQL, browser and reported state; reset and test the adjacent boundary described by the rule.",
+      "then": "entrance display full at 10 persons; SQL/browser agree on source event ID and status.",
+      "fixture_ids": [
+        "S07-X08"
+      ],
+      "check_ids": [
+        "F11",
+        "F12",
+        "F13"
+      ]
+    },
+    {
+      "id": "S07-C09",
+      "requirement_ids": [
+        "S07-R09"
+      ],
+      "given": "Fixed synthetic fields: {\"feature_token\": \"synthetic-token-A\", \"retention_h\": 24, \"token_age_h\": 25}.",
+      "when": "Inject the fixture and inspect raw, SQL, browser and reported state; reset and test the adjacent boundary described by the rule.",
+      "then": "25-hour-old token erased under 24-hour retention rule; SQL/browser agree on source event ID and status.",
+      "fixture_ids": [
+        "S07-X09"
+      ],
+      "check_ids": [
+        "F11",
+        "F12",
+        "F13"
+      ]
+    },
+    {
+      "id": "S07-C20",
+      "requirement_ids": [
+        "S07-R20"
+      ],
+      "given": "SHOP-01 shelf_weight is 450 g with scoped synthetic event ID.",
+      "when": "Publish fixed event; inspect independent MQTT observation, raw row, SQL row and phone view.",
+      "then": "One raw and one SQL row for s07-trace-01: shelf_weight = 450 g, low_stock = true; phone browser shows identical source event ID, value, unit and status.",
+      "fixture_ids": [
+        "S07-X20"
+      ],
+      "check_ids": [
+        "E14",
+        "E15",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E21",
+        "E22",
+        "E23",
+        "F14"
+      ]
+    },
+    {
+      "id": "S07-C21",
+      "requirement_ids": [
+        "S07-R21"
+      ],
+      "given": "Required numeric value is missing.",
+      "when": "Inject malformed JSON value through simulator.",
+      "then": "Rejected; no raw row and no SQL row for event ID.",
+      "fixture_ids": [
+        "S07-X21"
+      ],
+      "check_ids": [
+        "F07",
+        "F08",
+        "F09"
+      ]
+    },
+    {
+      "id": "S07-C22",
+      "requirement_ids": [
+        "S07-R22"
+      ],
+      "given": "Authorised operator and synthetic device.",
+      "when": "Send the authorised close-shutter command to SHOP-01 and observe the separate state report.",
+      "then": "Shutter reports closed; the next synthetic token is not collected and state identifies the command.",
+      "fixture_ids": [
+        "S07-X22"
+      ],
+      "check_ids": [
+        "E24",
+        "F15",
+        "F17",
+        "F18"
+      ]
+    },
+    {
+      "id": "S07-C23",
+      "requirement_ids": [
+        "S07-R23"
+      ],
+      "given": "Clean synthetic run with known event-ID lookup.",
+      "when": "Publish same event ID twice",
+      "then": "Exactly one raw and one SQL record; duplicate recorded without duplicate effect.",
+      "fixture_ids": [
+        "S07-X23"
+      ],
+      "check_ids": [
+        "F19",
+        "F23",
+        "F25"
+      ]
+    },
+    {
+      "id": "S07-C24",
+      "requirement_ids": [
+        "S07-R24"
+      ],
+      "given": "Clean run; failed and fresh event IDs absent from raw and SQL.",
+      "when": "Inject one SQL write failure for failed ID, restore writes, query failed ID, then publish fresh post-restore ID.",
+      "then": "Failed ID: raw present, SQL absent (missed unless explicit documented replay is run). Fresh ID: one raw and one SQL row. Evidence states whether failed ID was missed or recovered; no implicit retry claim.",
+      "fixture_ids": [
+        "S07-X24"
+      ],
+      "check_ids": [
+        "F20",
+        "F23",
+        "F25"
+      ]
+    },
+    {
+      "id": "S07-C25",
+      "requirement_ids": [
+        "S07-R25"
+      ],
+      "given": "Clean synthetic run with known event-ID lookup.",
+      "when": "Publish invalid numeric field",
+      "then": "Rejected with reason; neither raw nor SQL row created.",
+      "fixture_ids": [
+        "S07-X25"
+      ],
+      "check_ids": [
+        "F21",
+        "F23",
+        "F25"
+      ]
+    },
+    {
+      "id": "S07-C26",
+      "requirement_ids": [
+        "S07-R26"
+      ],
+      "given": "Clean synthetic run with known event-ID lookup.",
+      "when": "Stop SQL read or inject read failure",
+      "then": "API returns safe HTTP 503 without internal details; after restart, same event is readable.",
+      "fixture_ids": [
+        "S07-X26"
+      ],
+      "check_ids": [
+        "F22",
+        "F23",
+        "F25"
+      ]
+    },
+    {
+      "id": "S07-C30",
+      "requirement_ids": [
+        "S07-R30"
+      ],
+      "given": "Fixed synthetic task: SHOP-01 shelf A weight 450 g and shelf B weight 800 g, threshold 500 g. Correct answer: Shelf A needs restocking; shelf B does not.",
+      "when": "Present the identical task to the same role; time manual baseline and implemented prototype from task presentation to correct answer with the same stopwatch procedure.",
+      "then": "Record two observed elapsed times in s and their prototype-minus-baseline difference in s; answer is correct in both runs. Before execution, elapsed times and difference are null; annual net/payback remain null without sourced frequency/cost data.",
+      "fixture_ids": [
+        "S07-X30",
+        "S07-X31"
+      ],
+      "check_ids": [
+        "Q13",
+        "Q14",
+        "Q15",
+        "Q16",
+        "Q17",
+        "Q18",
+        "Q19",
+        "Q20"
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "S07-X01",
+      "kind": "valid_telemetry",
+      "event_id": "s07-event-01",
+      "payload": {
+        "event_id": "s07-event-01",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:00:00Z",
+        "sensor_type": "facial-data camera token",
+        "value": "synthetic-token-A",
+        "unit": "token",
+        "command": "close shutter",
+        "sensor_field": "feature_token",
+        "collection_allowed": false,
+        "role": "operator"
+      },
+      "expected": {
+        "status": "accepted",
+        "raw_present": false,
+        "sql_present": false,
+        "processed_value": "synthetic-token-A",
+        "processed_unit": "token",
+        "reported_state": "closed",
+        "simulated_effect": "subsequent synthetic facial token is not collected"
+      }
+    },
+    {
+      "id": "S07-X02",
+      "kind": "valid_telemetry",
+      "event_id": "s07-event-02",
+      "payload": {
+        "event_id": "s07-event-02",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:00:00Z",
+        "sensor_type": "product-selection camera event",
+        "value": "P-01",
+        "unit": "code",
+        "command": "show P-01",
+        "sensor_field": "product_code"
+      },
+      "expected": {
+        "status": "accepted",
+        "raw_present": true,
+        "sql_present": true,
+        "processed_value": "P-01",
+        "processed_unit": "code",
+        "reported_state": "showing P-01",
+        "simulated_effect": "display presents P-01 information"
+      }
+    },
+    {
+      "id": "S07-X03",
+      "kind": "valid_telemetry",
+      "event_id": "s07-event-03",
+      "payload": {
+        "event_id": "s07-event-03",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:00:00Z",
+        "sensor_type": "shelf weight g",
+        "value": 450,
+        "unit": "g",
+        "command": "turn indicator on",
+        "sensor_field": "shelf_weight"
+      },
+      "expected": {
+        "status": "accepted",
+        "raw_present": true,
+        "sql_present": true,
+        "processed_value": 450,
+        "processed_unit": "g",
+        "reported_state": "on",
+        "simulated_effect": "low-stock indicator is visible"
+      }
+    },
+    {
+      "id": "S07-X04",
+      "kind": "valid_telemetry",
+      "event_id": "s07-event-04",
+      "payload": {
+        "event_id": "s07-event-04",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:00:00Z",
+        "sensor_type": "customer count persons",
+        "value": 10,
+        "unit": "persons",
+        "command": "show full",
+        "sensor_field": "customer_count"
+      },
+      "expected": {
+        "status": "accepted",
+        "raw_present": true,
+        "sql_present": true,
+        "processed_value": 10,
+        "processed_unit": "persons",
+        "reported_state": "full",
+        "simulated_effect": "entrance display blocks simulated admission"
+      }
+    },
+    {
+      "id": "S07-X20",
+      "kind": "valid_telemetry",
+      "event_id": "s07-trace-01",
+      "payload": {
+        "event_id": "s07-trace-01",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:01:00Z",
+        "value": 450,
+        "unit": "g",
+        "sensor_field": "shelf_weight"
+      },
+      "expected": {
+        "status": "accepted",
+        "raw_present": true,
+        "sql_present": true,
+        "processed_value": 450,
+        "processed_unit": "g",
+        "rule_status": "low_stock"
+      }
+    },
+    {
+      "id": "S07-X21",
+      "kind": "invalid_telemetry",
+      "event_id": "s07-bad-01",
+      "payload": {
+        "event_id": "s07-bad-01",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:02:00Z",
+        "value": "bad",
+        "unit": "g",
+        "sensor_field": "shelf_weight"
+      },
+      "expected": {
+        "status": "rejected",
+        "raw_present": false,
+        "sql_present": false
+      }
+    },
+    {
+      "id": "S07-X22",
+      "kind": "command",
+      "event_id": "s07-command-01",
+      "payload": {
+        "event_id": "s07-command-01",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "command": "close shutter",
+        "role": "operator"
+      },
+      "expected": {
+        "status": "accepted",
+        "raw_present": false,
+        "sql_present": false,
+        "reported_state": "closed",
+        "simulated_effect": "subsequent synthetic facial token is not collected"
+      }
+    },
+    {
+      "id": "S07-X23",
+      "kind": "recovery",
+      "event_id": "s07-failure-01",
+      "payload": {
+        "event_id": "s07-failure-01",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:11:00Z",
+        "failure": "duplicate delivery",
+        "value": 450,
+        "unit": "g",
+        "sensor_field": "shelf_weight"
+      },
+      "expected": {
+        "status": "recovered",
+        "raw_present": true,
+        "sql_present": true,
+        "processed_value": 450,
+        "processed_unit": "g",
+        "http_status_during_outage": null,
+        "rule_status": "low_stock"
+      }
+    },
+    {
+      "id": "S07-X24",
+      "kind": "recovery",
+      "event_id": "s07-failure-02",
+      "payload": {
+        "event_id": "s07-failure-02",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:12:00Z",
+        "failure": "failed database write",
+        "value": 450,
+        "unit": "g",
+        "sensor_field": "shelf_weight",
+        "write_fault": "single_injected_sql_write_error",
+        "fresh_event_id": "s07-failure-02-fresh",
+        "fresh_timestamp": "2026-11-25T12:24:01Z"
+      },
+      "expected": {
+        "status": "missed_then_fresh_recovered",
+        "raw_present": true,
+        "sql_present": false,
+        "processed_value": 450,
+        "processed_unit": "g",
+        "http_status_during_outage": null,
+        "rule_status": "low_stock",
+        "fresh_raw_present": true,
+        "fresh_sql_present": true,
+        "failed_event_result": "missed unless explicit documented replay"
+      }
+    },
+    {
+      "id": "S07-X25",
+      "kind": "invalid_telemetry",
+      "event_id": "s07-failure-03",
+      "payload": {
+        "event_id": "s07-failure-03",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:13:00Z",
+        "failure": "invalid telemetry",
+        "value": "bad",
+        "unit": "g",
+        "sensor_field": "shelf_weight"
+      },
+      "expected": {
+        "status": "rejected",
+        "raw_present": false,
+        "sql_present": false,
+        "processed_value": null,
+        "processed_unit": null,
+        "http_status_during_outage": null
+      }
+    },
+    {
+      "id": "S07-X26",
+      "kind": "recovery",
+      "event_id": "s07-failure-04",
+      "payload": {
+        "event_id": "s07-failure-04",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:14:00Z",
+        "failure": "database read outage",
+        "value": 450,
+        "unit": "g",
+        "sensor_field": "shelf_weight"
+      },
+      "expected": {
+        "status": "recovered",
+        "raw_present": true,
+        "sql_present": true,
+        "processed_value": 450,
+        "processed_unit": "g",
+        "http_status_during_outage": 503,
+        "rule_status": "low_stock"
+      }
+    },
+    {
+      "id": "S07-X30",
+      "kind": "baseline",
+      "event_id": "s07-cost-30",
+      "payload": {
+        "event_id": "s07-cost-30",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "task": "staff seconds to identify low stock",
+        "elapsed_s": null,
+        "timestamp": "2026-11-25T12:30:00Z",
+        "task_fixture": "SHOP-01 shelf A weight 450 g and shelf B weight 800 g, threshold 500 g.",
+        "correct_answer": "Shelf A needs restocking; shelf B does not.",
+        "timer_method": "same stopwatch from presentation to correct answer",
+        "run_mode": "baseline"
+      },
+      "expected": {
+        "status": "awaiting_observed_run",
+        "raw_present": false,
+        "sql_present": false,
+        "processed_value": null,
+        "processed_unit": "s",
+        "correct_answer": "Shelf A needs restocking; shelf B does not."
+      }
+    },
+    {
+      "id": "S07-X31",
+      "kind": "prototype",
+      "event_id": "s07-cost-31",
+      "payload": {
+        "event_id": "s07-cost-31",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "task": "staff seconds to identify low stock",
+        "elapsed_s": null,
+        "timestamp": "2026-11-25T12:30:00Z",
+        "task_fixture": "SHOP-01 shelf A weight 450 g and shelf B weight 800 g, threshold 500 g.",
+        "correct_answer": "Shelf A needs restocking; shelf B does not.",
+        "timer_method": "same stopwatch from presentation to correct answer",
+        "run_mode": "prototype"
+      },
+      "expected": {
+        "status": "awaiting_observed_run",
+        "raw_present": false,
+        "sql_present": false,
+        "processed_value": null,
+        "processed_unit": "s",
+        "correct_answer": "Shelf A needs restocking; shelf B does not."
+      }
+    },
+    {
+      "id": "S07-X05",
+      "kind": "valid_telemetry",
+      "event_id": "s07-rule-05",
+      "payload": {
+        "event_id": "s07-rule-05",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:05:00Z",
+        "collection_allowed": false,
+        "feature_token": "synthetic-token-A",
+        "role": "operator"
+      },
+      "expected": {
+        "status": "suppressed",
+        "raw_present": false,
+        "sql_present": false,
+        "processed_value": "shutter closed; token absent from raw, SQL and public logs",
+        "processed_unit": "status",
+        "reported_state": "shutter closed; token absent from raw, SQL and public logs"
+      }
+    },
+    {
+      "id": "S07-X06",
+      "kind": "valid_telemetry",
+      "event_id": "s07-rule-06",
+      "payload": {
+        "event_id": "s07-rule-06",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:06:00Z",
+        "product_code": "P-01",
+        "catalogue_codes": [
+          "P-01"
+        ]
+      },
+      "expected": {
+        "status": "accepted",
+        "raw_present": true,
+        "sql_present": true,
+        "processed_value": "P-01 display shows product information",
+        "processed_unit": "status",
+        "reported_state": "P-01 display shows product information"
+      }
+    },
+    {
+      "id": "S07-X07",
+      "kind": "valid_telemetry",
+      "event_id": "s07-rule-07",
+      "payload": {
+        "event_id": "s07-rule-07",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:07:00Z",
+        "shelf_weight_g": 450,
+        "threshold_g": 500
+      },
+      "expected": {
+        "status": "accepted",
+        "raw_present": true,
+        "sql_present": true,
+        "processed_value": "shelf indicator on for 450 g",
+        "processed_unit": "status",
+        "reported_state": "shelf indicator on for 450 g"
+      }
+    },
+    {
+      "id": "S07-X08",
+      "kind": "valid_telemetry",
+      "event_id": "s07-rule-08",
+      "payload": {
+        "event_id": "s07-rule-08",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:08:00Z",
+        "customer_count": 10,
+        "limit_persons": 10
+      },
+      "expected": {
+        "status": "accepted",
+        "raw_present": true,
+        "sql_present": true,
+        "processed_value": "entrance display full at 10 persons",
+        "processed_unit": "status",
+        "reported_state": "entrance display full at 10 persons"
+      }
+    },
+    {
+      "id": "S07-X09",
+      "kind": "valid_telemetry",
+      "event_id": "s07-rule-09",
+      "payload": {
+        "event_id": "s07-rule-09",
+        "run_id": "synthetic-run-01",
+        "device_id": "SHOP-01",
+        "timestamp": "2026-11-25T12:09:00Z",
+        "feature_token": "synthetic-token-A",
+        "token_age_h": 25,
+        "retention_h": 24
+      },
+      "expected": {
+        "status": "erased",
+        "raw_present": false,
+        "sql_present": false,
+        "processed_value": "25-hour-old token erased under 24-hour retention rule",
+        "processed_unit": "status",
+        "reported_state": "25-hour-old token erased under 24-hour retention rule"
+      }
+    }
+  ],
+  "failure_cases": [
+    {
+      "id": "F-01",
+      "requirement_ids": [
+        "S07-R23"
+      ],
+      "start_state": "Reset run and verify event ID absent from raw and SQL.",
+      "trigger": "Publish same event ID twice",
+      "expected": "Exactly one raw and one SQL record; duplicate recorded without duplicate effect.",
+      "evidence": "Capture independent MQTT observation, raw/SQL event-ID queries, service status, safe API response and post-recovery query.",
+      "reset": "Restore service/write path, clear only this synthetic run, restart from documented seed and rerun the same fixture.",
+      "fixture_ids": [
+        "S07-X23"
+      ]
+    },
+    {
+      "id": "F-02",
+      "requirement_ids": [
+        "S07-R24"
+      ],
+      "start_state": "Reset run and verify event ID absent from raw and SQL.",
+      "trigger": "Inject one documented SQL write failure for the fixed failed event ID; retain raw acceptance and record the write error.",
+      "expected": "Failed event remains in raw and has no SQL row immediately. Restore writes; inspect that same failed ID and classify it as missed unless the documented explicit retry/replay is invoked. Publish a fresh post-restore event ID; it has one raw row and one SQL row. No automatic replay is assumed.",
+      "evidence": "Record independent MQTT observation, raw and SQL queries for both failed and fresh IDs, injected write error, restore action and any explicit replay command.",
+      "reset": "Clear only the scoped synthetic run, restore database writes, verify both IDs absent, then run failed-write and fresh-event sequence again.",
+      "fixture_ids": [
+        "S07-X24"
+      ]
+    },
+    {
+      "id": "F-03",
+      "requirement_ids": [
+        "S07-R25"
+      ],
+      "start_state": "Reset run and verify event ID absent from raw and SQL.",
+      "trigger": "Publish invalid numeric field",
+      "expected": "Rejected with reason; neither raw nor SQL row created.",
+      "evidence": "Capture independent MQTT observation, raw/SQL event-ID queries, service status, safe API response and post-recovery query.",
+      "reset": "Restore service/write path, clear only this synthetic run, restart from documented seed and rerun the same fixture.",
+      "fixture_ids": [
+        "S07-X25"
+      ]
+    },
+    {
+      "id": "F-04",
+      "requirement_ids": [
+        "S07-R26"
+      ],
+      "start_state": "Reset run and verify event ID absent from raw and SQL.",
+      "trigger": "Stop SQL read or inject read failure",
+      "expected": "API returns safe HTTP 503 without internal details; after restart, same event is readable.",
+      "evidence": "Capture independent MQTT observation, raw/SQL event-ID queries, service status, safe API response and post-recovery query.",
+      "reset": "Restore service/write path, clear only this synthetic run, restart from documented seed and rerun the same fixture.",
+      "fixture_ids": [
+        "S07-X26"
+      ]
+    }
+  ],
+  "mqtt": {
+    "broker_host": "test.mosquitto.org",
+    "broker_port": 1883,
+    "namespace_pattern": "128-354/s07/{run_id}",
+    "telemetry_topic_pattern": "128-354/s07/{run_id}/telemetry/{device_id}",
+    "command_topic_pattern": "128-354/s07/{run_id}/command/{device_id}",
+    "state_topic_pattern": "128-354/s07/{run_id}/state/{device_id}",
+    "client_id_pattern": "s07-{run_id}-{role}",
+    "qos": 1,
+    "encoding": "JSON UTF-8",
+    "event_id_field": "event_id",
+    "observer_step": "Use a separate MQTT client subscribed to scoped telemetry, command and state topics; record event ID, topic, timestamp and payload."
+  },
+  "interfaces": {
+    "simulator_injection": "Document a CLI command or local HTTP POST accepting case ID plus JSON fixture; preserve event_id and device_id.",
+    "raw_inspection": "Document a read-only query by event_id returning accepted payload and timestamp or no row.",
+    "sql_inspection": "Document a read-only Docker SQL query by source event_id returning typed value, unit, status and timestamp.",
+    "dashboard_page": "Document browser page path and test a smartphone viewport at 390 px width.",
+    "dashboard_data": "Document JSON endpoint or browser data mapping by source event_id; compare with SQL.",
+    "command_transport": "Document authorised network MQTT command topic/payload with device_id, run_id and command.",
+    "state_transport": "Document MQTT reported state topic/payload with source command event_id and simulated effect.",
+    "reset": "Document CLI or local endpoint to reset only scoped synthetic run; restore services and seed."
+  },
+  "workstreams": [
+    {
+      "id": "W1",
+      "name": "Device and gateway",
+      "deliverable": "Reusable synthetic simulator and device/actuator feedback",
+      "integration_boundary": "Publish typed telemetry and accept scoped commands",
+      "verification_case_ids": [
+        "S07-C01",
+        "S07-C23"
+      ],
+      "primary_failure_id": "F-01",
+      "attribution": "Record issue/PR/commit, review and rerun evidence attributable to this member; explain own code in viva."
+    },
+    {
+      "id": "W2",
+      "name": "Ingestion and raw storage",
+      "deliverable": "External MQTT subscriber, validation and raw event store",
+      "integration_boundary": "Broker event ID into accepted raw row",
+      "verification_case_ids": [
+        "S07-C02",
+        "S07-C24"
+      ],
+      "primary_failure_id": "F-02",
+      "attribution": "Record issue/PR/commit, review and rerun evidence attributable to this member; explain own code in viva."
+    },
+    {
+      "id": "W3",
+      "name": "Processing and SQL",
+      "deliverable": "Deterministic rules and Docker-managed SQL result",
+      "integration_boundary": "Raw event ID into typed SQL row",
+      "verification_case_ids": [
+        "S07-C03",
+        "S07-C25"
+      ],
+      "primary_failure_id": "F-03",
+      "attribution": "Record issue/PR/commit, review and rerun evidence attributable to this member; explain own code in viva."
+    },
+    {
+      "id": "W4",
+      "name": "Dashboard and control",
+      "deliverable": "Phone-responsive Python dashboard, permissions and command/status",
+      "integration_boundary": "SQL result to browser and network command to reported effect",
+      "verification_case_ids": [
+        "S07-C04",
+        "S07-C26"
+      ],
+      "primary_failure_id": "F-04",
+      "attribution": "Record issue/PR/commit, review and rerun evidence attributable to this member; explain own code in viva."
+    },
+    {
+      "id": "W5",
+      "name": "Failure and recovery",
+      "deliverable": "Reproducible four-failure runbook and evidence",
+      "integration_boundary": "Orchestrate service boundaries and reset",
+      "verification_case_ids": [
+        "S07-C20",
+        "S07-C30"
+      ],
+      "primary_failure_id": null,
+      "attribution": "Record issue/PR/commit, review and rerun evidence attributable to this member; explain own code in viva."
+    },
+    {
+      "id": "W6",
+      "name": "Reproducibility and cost",
+      "deliverable": "Clean-start docs, safe data and AI evidence, cost JSON",
+      "integration_boundary": "Two clean runs, comparison and ZIP",
+      "verification_case_ids": [
+        "S07-C20",
+        "S07-C30"
+      ],
+      "primary_failure_id": null,
+      "attribution": "Record issue/PR/commit, review and rerun evidence attributable to this member; explain own code in viva."
+    }
+  ],
+  "cost_comparison": {
+    "requirement_id": "S07-R30",
+    "feature": "staff seconds to identify low stock",
+    "user": "Authorised shop staff",
+    "baseline_condition": "Fixed task: SHOP-01 shelf A weight 450 g and shelf B weight 800 g, threshold 500 g. Manual lookup with same presentation, operator and stopwatch method. Observe elapsed seconds in a student run.",
+    "prototype_condition": "Same fixed task: SHOP-01 shelf A weight 450 g and shelf B weight 800 g, threshold 500 g. Implemented prototype lookup with same presentation, operator and stopwatch method. Observe elapsed seconds in a student run.",
+    "metric": "staff seconds to identify low stock",
+    "unit": "s",
+    "expected_direction": "lower if demonstrated; report measured direction even if not lower",
+    "evidence_case_id": "S07-C30",
+    "candidate_costs": [
+      {
+        "name": "Local development effort",
+        "amount": null,
+        "unit": "hours",
+        "basis": "Record actual group time before costing; no value supplied in source.",
+        "input_type": "measured"
+      },
+      {
+        "name": "Optional hosting or hardware",
+        "amount": null,
+        "unit": "currency/year",
+        "basis": "Use a cited supplier quote only if deployed; free local prototype needs no paid account.",
+        "input_type": "estimated"
+      }
+    ],
+    "missing_input_rule": "Record observed baseline and prototype seconds only after both runs; until then keep elapsed, difference, annual net and payback null. Never infer annual savings from one task."
+  }
+}

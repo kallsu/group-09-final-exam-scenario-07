@@ -1,0 +1,61 @@
+{
+  "architecture": "Gateway carries device events to ingestion, PostgreSQL and the dashboard.",
+  "requirements": [
+    {
+      "id": "US-01",
+      "implementation": "Synthetic shape example. Replace with actual implementation.",
+      "evidence_refs": [
+        "SCENARIO.md"
+      ]
+    },
+    {
+      "id": "US-02",
+      "implementation": "Synthetic shape example. Replace with actual implementation.",
+      "evidence_refs": [
+        "SCENARIO.md"
+      ]
+    },
+    {
+      "id": "US-03",
+      "implementation": "Synthetic shape example. Replace with actual implementation.",
+      "evidence_refs": [
+        "SCENARIO.md"
+      ]
+    },
+    {
+      "id": "US-04",
+      "implementation": "Synthetic shape example. Replace with actual implementation.",
+      "evidence_refs": [
+        "SCENARIO.md"
+      ]
+    },
+    {
+      "id": "US-05",
+      "implementation": "Synthetic shape example. Replace with actual implementation.",
+      "evidence_refs": [
+        "SCENARIO.md"
+      ]
+    },
+    {
+      "id": "US-06",
+      "implementation": "Synthetic shape example. Replace with actual implementation.",
+      "evidence_refs": [
+        "SCENARIO.md"
+      ]
+    },
+    {
+      "id": "US-07",
+      "implementation": "Synthetic shape example. Replace with actual implementation.",
+      "evidence_refs": [
+        "SCENARIO.md"
+      ]
+    }
+  ],
+  "baseline_differences": "Lesson 11 starter simulates connected-home temperature, PM2.5, smoke and gas devices with manual air-conditioner/fan commands and scoped fictional personal-record access. Extend its telemetry, validation, SQL, dashboard and reported-state pattern to synthetic shop feature tokens, product selections, shelf weight and occupancy, with shutter, product, stock and entrance effects; compare a non-identifying count/selection alternative.",
+  "startup_refs": [
+    "README.md",
+    "compose.yaml"
+  ],
+  "responsible_data_handling": "Use synthetic camera feature tokens and product-selection events only; never collect real images, face templates, identity, credentials or paid recognition calls. Explain facial-data purpose, lawful access, short retention, erasure and PDPA rights; compare non-identifying count and selection events.",
+  "limitations": "This example does not report a completed prototype."
+}

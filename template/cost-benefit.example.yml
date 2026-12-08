@@ -1,0 +1,41 @@
+{
+  "requirement_id": "S07-R30",
+  "intended_user": "Authorised shop staff",
+  "activity": "Monitor selection, shelf stock and occupancy with privacy-aware controls",
+  "procedure": "Fixed synthetic task: SHOP-01 shelf A weight 450 g and shelf B weight 800 g, threshold 500 g. Correct answer: Shelf A needs restocking; shelf B does not. Present the identical task to the same role; time manual baseline and implemented prototype from task presentation to correct answer with the same stopwatch procedure.",
+  "evidence_refs": [
+    "fixtures/scenario-cases.yml"
+  ],
+  "baseline": {
+    "value": 60,
+    "unit": "s",
+    "source": "Synthetic illustration, replace with an observed result",
+    "kind": "simulated"
+  },
+  "prototype": {
+    "value": 40,
+    "unit": "s",
+    "source": "Synthetic illustration, replace with an observed result",
+    "kind": "simulated"
+  },
+  "one_time_cost": {
+    "value": null,
+    "currency": "THB",
+    "source": "Record actual development hours and cite any valued labour, hardware or setup costs."
+  },
+  "annual_operating_cost": {
+    "value": null,
+    "currency": "THB",
+    "source": "Cite operating costs for the chosen deployment."
+  },
+  "assumptions": [
+    "Record two observed elapsed times in s and their prototype-minus-baseline difference in s; answer is correct in both runs. Before execution, elapsed times and difference are null; annual net/payback remain null without sourced frequency/cost data."
+  ],
+  "difference": -20,
+  "annual_benefit": null,
+  "annual_net_benefit": null,
+  "simple_payback_years": null,
+  "missing_inputs": [
+    "Observed timings, actual development hours, task frequency, labour cost basis and deployment costs"
+  ]
+}
