@@ -265,3 +265,13 @@ Number ranges, so parallel PRs never collide: W1 D-100–199, W2 D-200–299, W3
 - Scope: C02 implements product_code only. The schema reserves numeric fields and enforces agreed rule consistency, but W3 owns rule computation. D-200 numeric validation is implemented with C21; token-only handling/retention and CLI/reset remain follow-ups. No allowed token is stored by this C02 path.
 - Integration limitation: this is a new-database initializer, not a migration. Legacy gateway messages, API metric/boolean_value/raw_event queries and the CI runtime probe require their owners' updates. Compose must provide PUBLIC_MQTT_RUN_ID; the subscriber will not silently choose a public run.
 - Verified by: tests/test_broker_pipeline.py ProductIngestionTests and tests/test_ingestion_database.py; actual results recorded in the AI-use entry/PR draft, not assumed here.
+
+## D-300: Ingestion computes and PostgreSQL checks the shelf-weight status
+- Status: Proposed for W3 review
+- Owner: W3 / Earn. Date: 2026-12-12. Cases: C03 and C07.
+- Context: D-012 sets the strict threshold below 500 g. X03 and X20 send standard shelf-weight events. X07 specifies a 450 g example and a 500 g threshold. The existing `telemetry_events` check requires the stored flag and status to agree with the numeric weight.
+- Options considered: Compute at ingestion, derive in a database expression, or calculate when the dashboard reads the value.
+- Decision: Reuse D-200 validation in ingestion, compute the result from the same decimal value sent to PostgreSQL, and fill the existing typed columns. Store `low_stock=true` and `status=low_stock` below 500 g. Store `low_stock=false` and `status=normal` at or above 500 g.
+- Justification: Every reader can use the same persisted result, including X20's trace. The existing SQL check catches disagreements between the weight and rule fields. The raw event keeps the source reading for traceability.
+- Trade-off: The threshold appears in both ingestion and the SQL check. A future threshold change needs both locations and the boundary tests updated together.
+- Verified by: X03, X07 and X20 produce 450 g and `low_stock` in PostgreSQL. A separate event derived from X07's threshold produces 500 g and `normal`. X07's rule inputs are mapped into the standard shelf-weight envelope in the test.

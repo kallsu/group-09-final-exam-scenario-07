@@ -27,6 +27,21 @@ def fixture_event():
     return EventTransformer().transform(raw)
 
 
+def shelf_weight_cases():
+    cases = json.loads((ROOT / "fixtures/scenario-cases.yml").read_text(encoding="utf-8"))
+    payloads = {case["id"]: case["payload"] for case in cases["fixtures"]}
+    yield "X03", payloads["S07-X03"], 450, "low_stock", True
+    yield "X20", payloads["S07-X20"], 450, "low_stock", True
+
+    rule = payloads["S07-X07"]
+    # X07 describes the rule inputs. Put them in the standard telemetry envelope.
+    raw = {key: rule[key] for key in ("event_id", "run_id", "device_id", "timestamp")}
+    raw.update(sensor_field="shelf_weight", unit="g", value=rule["shelf_weight_g"])
+    yield "X07", raw, 450, "low_stock", True
+    boundary = {**raw, "event_id": f"{raw['event_id']}-boundary", "value": rule["threshold_g"]}
+    yield "X07 boundary", boundary, 500, "normal", False
+
+
 class RecordingPool:
     def __init__(self, duplicate=False, existing=None, fail_typed=False):
         self.actions = []
@@ -52,6 +67,19 @@ class RecordingPool:
 
 
 class DatabaseBoundaryTests(unittest.TestCase):
+    def test_shelf_weight_rule_values_are_bound(self):
+        for case, raw, value, status, low_stock in shelf_weight_cases():
+            with self.subTest(case=case):
+                pool = RecordingPool()
+                store = Database(pool)
+                event = EventTransformer().transform(raw)
+                self.assertTrue(store.insert_raw(event))
+                self.assertTrue(store.insert_typed(event))
+                raw_insert, typed_insert = [action for action in pool.actions if action[0] == "execute"]
+                self.assertEqual(raw_insert[2][4].obj, raw)
+                self.assertEqual(typed_insert[2][3], "shelf_weight")
+                self.assertEqual(typed_insert[2][5:], (value, None, "g", status, low_stock, None))
+
     def test_raw_is_committed_before_typed_transaction_and_values_are_bound(self):
         pool, event = RecordingPool(), fixture_event()
         store = Database(pool)
@@ -124,6 +152,19 @@ class PostgresProductTests(unittest.TestCase):
         self.assertEqual(raw, self.event.raw_event)
         self.assertEqual(typed, (self.event.event_id, self.event.run_id, "SHOP-01", "P-01", None,
                                  "code", "accepted", None, None, datetime(2026, 11, 25, 12, tzinfo=timezone.utc)))
+
+    def test_shelf_weight_rule_is_persisted(self):
+        for case, raw, value, status, low_stock in shelf_weight_cases():
+            with self.subTest(case=case):
+                event = EventTransformer().transform(raw)
+                self.assertTrue(self.store.insert_raw(event))
+                self.assertTrue(self.store.insert_typed(event))
+                with self.pool.connection() as conn:
+                    row = conn.execute('''SELECT t.sensor_field, t.numeric_value, t.unit,
+                                                t.status, t.low_stock, r.payload
+                                         FROM telemetry_events t JOIN raw_events r USING (event_id)
+                                         WHERE t.event_id = %s''', (event.event_id,)).fetchone()
+                self.assertEqual(row, ("shelf_weight", value, "g", status, low_stock, raw))
 
     def test_real_typed_constraint_failure_keeps_committed_raw(self):
         self.store.insert_raw(self.event)

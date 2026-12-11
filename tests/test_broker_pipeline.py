@@ -297,11 +297,17 @@ class NumericValidationTests(unittest.TestCase):
                     self.transformer.validate(raw)
                     self.assertIs(raw["value"], value)
 
-    def test_validated_numbers_wait_for_w3_instead_of_becoming_product_rows(self):
-        for field in ("shelf_weight", "customer_count"):
-            with self.subTest(field=field):
-                with self.assertRaisesRegex(ValueError, "Numeric processing awaits W3 rule integration"):
-                    self.transformer.transform({**self.fixtures[0], "sensor_field": field, "value": 450})
+    def test_valid_shelf_weights_get_the_low_stock_status(self):
+        for value, status, low_stock in ((450, "low_stock", True), (500, "normal", False)):
+            with self.subTest(value=value):
+                event = self.transformer.transform({**self.fixtures[0], "value": value})
+                self.assertEqual((event.sensor_field, event.numeric_value, event.status, event.low_stock),
+                                 ("shelf_weight", value, status, low_stock))
+                self.assertIsNone(event.string_value)
+
+    def test_validated_customer_count_waits_for_rule_integration(self):
+        with self.assertRaisesRegex(ValueError, "Numeric processing awaits W3 rule integration"):
+            self.transformer.transform({**self.fixtures[0], "sensor_field": "customer_count", "value": 450})
 
 
 if __name__ == "__main__":
