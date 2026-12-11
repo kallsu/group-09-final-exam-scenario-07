@@ -32,7 +32,7 @@ Every project-level decision, with its justification. Add an entry in the same P
 - Context: someone must own `main`, merges and cross-slice consistency.
 - Options considered: A) shared via PR review only; B) one integrator; C) two integrators.
 - Decision: C. The integrator owns W5/6 (README, clean start, CI probe, evidence assembly, cost); the co-integrator owns W2 (ingestion and raw store).
-- Justification: W5/6 touches every slice, so it is natural for whoever assembles the final submission. W2 is where the shared data contract is enforced, so its owner guards the contract. Two people avoid a single bottleneck in a 1-week schedule.
+- Justification: W5/6 touches every slice, so it is natural for whoever assembles the final submission. W2 is where the shared data contract is enforced, so its owner guards the contract. Two people avoid a single bottleneck on a rushed timeline.
 - Trade-off accepted: the integrators carry extra coordination load on top of a workstream.
 - Verified by: n/a (process).
 
@@ -59,8 +59,8 @@ Every project-level decision, with its justification. Add an entry in the same P
 - Context: the fixtures contradict the starter code (event_id is not a UUID, ISO vs Unix timestamps, new metrics have no typed column, raw and SQL share one row, the topic namespace is not implemented).
 - Options considered: A) integrators land a contract PR first; B) everyone starts and adapts later; C) whole-team design meeting.
 - Decision: A, reviewed by all 5.
-- Justification: without a single contract, W1 would publish formats that W2 rejects, and we would only find out on integration day of a 1-week project. Review by all 5 keeps shared understanding without a long meeting.
-- Trade-off accepted: W1, W3 and W4 spend day 1 on reading and issue writing rather than coding.
+- Justification: without a single contract, W1 would publish formats that W2 rejects, and we would only find out at integration, when a rushed project has no time left to fix it. Review by all 5 keeps shared understanding without a long meeting.
+- Trade-off accepted: coding waits until the contract PR merges; meanwhile everyone reads their area and drafts issues.
 - Verified by: the contract PR's tests and fixture mapping.
 
 ## D-006: Owners draft their own evidence; the integrator assembles
@@ -68,7 +68,7 @@ Every project-level decision, with its justification. Add an entry in the same P
 - Context: `group-answer.yml`, `debugging.yml` and `cost-benefit.yml` are shared files; the peer review and viva reward verifiable personal contribution.
 - Options considered: A) owners draft, integrator assembles; B) the integrator writes everything.
 - Decision: A.
-- Justification: `debugging.yml` records a `student_id` per failure case, so authorship should be real. Spreading authorship gives everyone evidence they wrote and understand, and avoids an integrator bottleneck on day 6.
+- Justification: `debugging.yml` records a `student_id` per failure case, so authorship should be real. Spreading authorship gives everyone evidence they wrote and understand, and avoids an integrator bottleneck at the evidence step.
 - Trade-off accepted: shared YAML files may need merge coordination. The integrator merges them last.
 - Verified by: `python tools/project.py check`.
 
@@ -124,7 +124,7 @@ Citations: `fixture:N` = `fixtures/scenario-cases.yml` line N. Other paths are r
 - Options considered: A) keep the baseline and add S07 alongside it; B) replace it with S07 only.
 - Decision: B. SHOP-01 has 4 sensors (feature token, product selection, shelf weight, customer count) and 4 actuators (camera shutter, product display, shelf indicator, entrance display). Tests and CI probes are rewritten for S07.
 - Justification: the team chose a submission focused on the scenario, with no unrelated code to maintain or defend in the viva.
-- Trade-off accepted: more rewriting in week 1. The tests and probes must be green again before the submission merge, because a missing or non-repeatable test run is a Fail trigger (RUBRIC.md).
+- Trade-off accepted: more rewriting up front. The tests and probes must be green again before the submission merge, because a missing or non-repeatable test run is a Fail trigger (RUBRIC.md).
 - Verified by: `python tools/project.py check` and the CI runtime probes, using an S07 probe fixture.
 
 ## D-011b: Remove the personal-records feature, keep the auth core
@@ -181,7 +181,7 @@ Citations: `fixture:N` = `fixtures/scenario-cases.yml` line N. Other paths are r
 - Context: only `/api/v1/personal-records` is protected today (personal_access_routes.py:16, 25-26). The actuator command endpoint is open (actuator_routes.py:8-9). RUBRIC.md:27 says "role enforcement and privacy claims are observable", and STUDENT-GUIDE.md:7 says "enforce access at the backend". The scenario speaks of an "authorised operator" (SCENARIO.md:123-124).
 - Options considered: A) reuse the bearer-token and scope mechanism with an `operator` scope; B) leave commands open; C) a new auth system (JWT and login).
 - Decision: A. S07 command endpoints return 401 without a token and 403 without the operator scope.
-- Justification: the smallest change that makes role enforcement observable, reusing tested code. B fails the rubric. C is too much work for one week and introduces more credential handling.
+- Justification: the smallest change that makes role enforcement observable, reusing tested code. B fails the rubric. C is too much work for a rushed timeline and introduces more credential handling.
 - Trade-off accepted: the public MQTT broker is anonymous (public-mosquitto.conf:4; compose.external.yaml). Anyone who knows the topic could publish a command; the unpredictable `run_id` is the only network-level barrier. This is documented as a limitation, with a fix proposed (an authenticated broker or TLS).
 - Verified by: API tests for 401, 403 and 202 on the operator path; C22 runs with an operator token.
 
@@ -230,7 +230,10 @@ Citations: `fixture:N` = `fixtures/scenario-cases.yml` line N. Other paths are r
 - Trade-off accepted: the dashboard cannot trigger injection or reset; the CLI is documented in the README.
 - Verified by: inject → reset → inject of the same case gives the same result twice; other runs' rows are untouched.
 
-## Left to workstream owners (record as D-019+ when decided)
+## Left to workstream owners
+
+Number ranges, so parallel PRs never collide: W1 D-100–199, W2 D-200–299, W3 D-300–399, W4 D-400–499, W5/6 D-500–599. D-001–099 are reserved for team and Phase 0 decisions.
+
 - W2: how the F-02 single SQL write failure for a fixed event ID is injected.
 - W4: how the F-04 SQL read outage is triggered, and the safe 503 response.
 - W4: the 390 px dashboard layout.
