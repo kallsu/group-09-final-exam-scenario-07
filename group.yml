@@ -1,11 +1,27 @@
 {
-  "group_id": "group-demo",
+  "group_id": "group-09",
   "scenario_id": "S07",
   "project_title": "AWS Shop",
   "members": [
     {
-      "student_id": "00000001",
-      "github_username": "example-student"
+      "student_id": "6704864012",
+      "github_username": "Jumbo-Juice"
+    },
+    {
+      "student_id": "6704864019",
+      "github_username": "timila06"
+    },
+    {
+      "student_id": "6704960017",
+      "github_username": "WhoTFIsBMK"
+    },
+    {
+      "student_id": "6704860014",
+      "github_username": "Piyawee02"
+    },
+    {
+      "student_id": "6804860002",
+      "github_username": "dannyboymomo-dot"
     }
   ],
   "paths": {
