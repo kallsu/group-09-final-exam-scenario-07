@@ -239,6 +239,19 @@ Number ranges, so parallel PRs never collide: W1 D-100–199, W2 D-200–299, W3
 - W4: the 390 px dashboard layout.
 - W5/6: the written comparison with the non-identifying count/selection alternative (group-answer, responsible data handling).
 
+## D-200: W2 validates numeric telemetry before raw acceptance
+- Status: Accepted
+- Owner: W2 / Timila; co-owner W3 / Earn. Date: 2026-12-11. PR: pending; issue: #3.
+- Context: X21 (s07-bad-01) and X25 (s07-failure-03) both contain shelf_weight with value "bad". Both require rejection with a reason and neither raw nor typed rows. C21's prose also mentions a missing numeric value.
+- Agreement: Earn confirmed the schema and validation ownership in https://github.com/kallsu/group-09-final-exam-scenario-07/issues/3#issuecomment-7623055588.
+- Options considered: A) one validator before raw acceptance; B) W3 validates after raw acceptance; C) separate W2/W3 validators.
+- Decision: A. The shared ingestion validator accepts finite JSON numbers for shelf_weight/customer_count and rejects strings, Booleans, null, missing values and non-finite floats. JSON integers are checked without converting them to float. No numeric-string coercion or integer-only customer-count rule is introduced.
+- Justification: B would leave a raw row for invalid data, contradicting X21/X25. C risks divergent rules. Python Booleans subclass int, so exact int/float checks are required. Numeric values are checked before queueing or either data insert.
+- Ownership: Timila implements the validator and X21 coverage; Earn reviews it and owns X25/F-03 verification and evidence. Database constraints remain defense in depth.
+- Trade-off accepted: invalid payload bodies are not stored; traces retain source event/run/device IDs and a safe field-specific reason. A valid number passing validation is not proof of working rule processing.
+- Scope: C21 proves invalid numeric rejection. Valid numeric transformation/persistence still awaits W3's rule-function integration; transform explicitly fails instead of storing a number as a product-code string. W3 remains responsible for rule computation and the full F-03 demonstration.
+- Verified by: NumericValidationTests in tests/test_broker_pipeline.py and test_x21_and_x25_have_only_reason_bearing_rejection_traces in tests/test_ingestion_database.py. Actual results are recorded in the C21 AI-use entry and review draft.
+
 ## D-201: C02 uses committed raw acceptance and a string-valued typed row
 - Status: Accepted (W2/W3 schema agreement; implementation in this branch)
 - Owner: W2 / Timila; W3 / Earn reviewed the interface. Date: 2026-12-11. PR: pending; issue: #2.

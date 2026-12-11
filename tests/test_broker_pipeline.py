@@ -239,5 +239,70 @@ class ProductIngestionTests(unittest.TestCase):
         self.assertNotIn("synthetic-secret", json.dumps(self.store.stages, default=str))
 
 
+class NumericValidationTests(unittest.TestCase):
+    def setUp(self):
+        cases = json.loads((Path(__file__).resolve().parents[1] / "fixtures/scenario-cases.yml").read_text(encoding="utf-8"))
+        self.fixtures = [case["payload"] for case in cases["fixtures"]
+                         if case["id"] in ("S07-X21", "S07-X25")]
+        self.transformer = EventTransformer()
+
+    def test_x21_and_x25_reject_with_reason_before_queue_or_store(self):
+        for raw in self.fixtures:
+            with self.subTest(event_id=raw["event_id"]):
+                queue, store = Queue(), MemoryStore()
+                with patch.dict(os.environ, {"PUBLIC_MQTT_RUN_ID": raw["run_id"]}):
+                    subscriber = Subscriber("host", 1883, queue, store, self.transformer, 1, 1)
+                topic = f"128-354/s07/{raw['run_id']}/telemetry/{raw['device_id']}"
+                with patch.object(store, "insert_raw") as insert_raw, \
+                     patch.object(store, "insert_typed") as insert_typed, \
+                     patch.object(self.transformer, "transform") as transform:
+                    for _ in range(2):
+                        subscriber.on_message(None, None, message(topic, raw))
+                    insert_raw.assert_not_called()
+                    insert_typed.assert_not_called()
+                    transform.assert_not_called()
+                self.assertTrue(queue.empty())
+                self.assertFalse(store.raw_events)
+                self.assertFalse(store.events)
+                rejected = [row for row in store.stages if row["stage"] == "message_rejected"]
+                self.assertEqual(len(rejected), 2)
+                self.assertNotEqual(rejected[0]["trace_id"], rejected[1]["trace_id"])
+                for row in rejected:
+                    self.assertEqual((row["event_id"], row["run_id"], row["device_id"]),
+                                     (raw["event_id"], raw["run_id"], raw["device_id"]))
+                    self.assertEqual((row["outcome"], row["error_type"], row["error_message"]),
+                                     ("rejected", "ValueError", "shelf_weight requires a finite number"))
+
+    def test_invalid_numeric_types_and_missing_values_have_safe_field_reason(self):
+        for field in ("shelf_weight", "customer_count"):
+            invalid = ("bad", "450", "", None, True, False, float("nan"),
+                       float("inf"), -float("inf"), [], {})
+            for value in invalid:
+                with self.subTest(field=field, value=value):
+                    with self.assertRaisesRegex(ValueError, f"^{field} requires a finite number$"):
+                        self.transformer.validate({**self.fixtures[0], "sensor_field": field, "value": value})
+            missing = {key: value for key, value in self.fixtures[0].items() if key != "value"}
+            with self.assertRaisesRegex(ValueError, f"^{field} requires a finite number$"):
+                self.transformer.validate({**missing, "sensor_field": field})
+        # Invalid numeric payload contents never appear in the rejection reason.
+        with self.assertRaises(ValueError) as caught:
+            self.transformer.validate({**self.fixtures[0], "value": "synthetic-private-marker"})
+        self.assertNotIn("synthetic-private-marker", str(caught.exception))
+
+    def test_finite_json_numbers_pass_validation_without_coercion(self):
+        for field in ("shelf_weight", "customer_count"):
+            for value in (0, -1, 450, 450.5, 1e100, 10 ** 400):
+                with self.subTest(field=field, value=value):
+                    raw = {**self.fixtures[0], "sensor_field": field, "value": value}
+                    self.transformer.validate(raw)
+                    self.assertIs(raw["value"], value)
+
+    def test_validated_numbers_wait_for_w3_instead_of_becoming_product_rows(self):
+        for field in ("shelf_weight", "customer_count"):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, "Numeric processing awaits W3 rule integration"):
+                    self.transformer.transform({**self.fixtures[0], "sensor_field": field, "value": 450})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -41,3 +41,42 @@ entries:
     secret-file integration, CLI/reset, legacy API/probe updates and existing-volume
     migration remain follow-ups. Local Python 3.12 dependencies were prepared via
     Docker wheel downloads after host PyPI DNS failed.
+- id: AI-C21
+  date_utc: '2026-12-11T15:57:56Z'
+  task_ref: 'US-06 / C21 / issue #3 / w2/c21-numeric-validation'
+  tool: Codex desktop
+  purpose: Implement D-200 numeric rejection before storage and verify X21/X25
+  prompt_excerpt: 'If PR #5 is merged, branch from updated main, implement approved
+    C21 plan and test; do not push or open a PR.'
+  response_excerpt: 'PR #5 merged at ed9fb73; finite JSON numbers pass validation,
+    invalid numeric values reject before queueing or raw/typed inserts; W3 numeric
+    processing remains pending.'
+  decision: adapted
+  reason: Timila approved the C21 plan, conditional on C02 merge. Merge was verified
+    through GitHub API; implementation follows Earn's accepted D-200 ownership agreement.
+    Final code and this entry await Timila review.
+  output_used: Local numeric validator, exact-fixture rejection/positive tests, real
+    Postgres rejection tests, accepted D-200 and README instructions. No C21 commit,
+    push or PR.
+  verification_method: Python 3.12.14 broker tests (18), database tests (10 including
+    6 real Postgres), shutdown tests (3), full suite, compileall, frontend tests,
+    tools/project.py check, diff check and evidence schema validation.
+  verification_result: '31 targeted Python tests passed. X21 s07-bad-01 and X25 s07-failure-03
+    each produced zero raw/typed rows and repeatable message_rejected traces with
+    original identities and shelf_weight requires a finite number. An unrelated accepted
+    run retained both rows. Valid integers/floats passed validation; invalid strings,
+    missing/null/Boolean/non-finite values rejected. C02 regressions passed. Full
+    suite: 136 run, 3 existing demo-roster submission failures, 9 skipped, no errors.
+    Compilation and 10 frontend tests passed. Project check stops at missing evidence/group-answer.yml.'
+  evidence_refs:
+  - ingestion/event_transformer.py
+  - tests/test_broker_pipeline.py
+  - tests/test_ingestion_database.py
+  - fixtures/scenario-cases.yml
+  - DECISIONS.md
+  - README.md
+  limitations: Valid numeric transformation/persistence awaits Earn's rule function
+    and fails explicitly in the interim; no numeric data is stored as product_code.
+    No independent live MQTT/F-03 runtime demonstration, CLI/reset or full-stack readiness
+    is claimed. Earn owns X25/F-03 verification evidence; this is shared-validator
+    coverage only.

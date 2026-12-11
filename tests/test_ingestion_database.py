@@ -161,6 +161,39 @@ class PostgresProductTests(unittest.TestCase):
             row = conn.execute("SELECT event_id,run_id,stage FROM ingestion_trace_events").fetchone()
         self.assertEqual(row, (self.event.event_id, self.event.run_id, "raw_inserted"))
 
+    def test_x21_and_x25_have_only_reason_bearing_rejection_traces(self):
+        from queue import Queue
+        from unittest.mock import patch
+        from subscriber import Subscriber
+        cases = json.loads((ROOT / "fixtures/scenario-cases.yml").read_text(encoding="utf-8"))
+        payloads = [case["payload"] for case in cases["fixtures"]
+                    if case["id"] in ("S07-X21", "S07-X25")]
+        # An unrelated accepted run must survive the rejection checks.
+        other = EventTransformer().transform({**self.event.raw_event,
+                                             "event_id": "other-run-product", "run_id": "another-run"})
+        self.store.insert_raw(other)
+        self.store.insert_typed(other)
+        for raw in payloads:
+            with self.subTest(event_id=raw["event_id"]):
+                queue = Queue()
+                with patch.dict(os.environ, {"PUBLIC_MQTT_RUN_ID": raw["run_id"]}):
+                    subscriber = Subscriber("host", 1883, queue, self.store, EventTransformer(), 1, 1)
+                topic = f"128-354/s07/{raw['run_id']}/telemetry/{raw['device_id']}"
+                for _ in range(2):
+                    subscriber.on_message(None, None, SimpleNamespace(topic=topic, payload=json.dumps(raw).encode()))
+                self.assertTrue(queue.empty())
+                with self.pool.connection() as conn:
+                    for table in ("raw_events", "telemetry_events"):
+                        count = conn.execute(sql.SQL("SELECT count(*) FROM {} WHERE event_id=%s").format(sql.Identifier(table)),
+                                             (raw["event_id"],)).fetchone()[0]
+                        self.assertEqual(count, 0)
+                    rejected = conn.execute("""SELECT event_id,run_id,device_id,outcome,error_message
+                        FROM ingestion_trace_events WHERE event_id=%s AND stage='message_rejected'
+                        ORDER BY trace_event_id""", (raw["event_id"],)).fetchall()
+                self.assertEqual(rejected, [(raw["event_id"], raw["run_id"], raw["device_id"],
+                                              "rejected", "shelf_weight requires a finite number")] * 2)
+        self.assertEqual(self.counts(), (1, 1))
+
 
 if __name__ == "__main__":
     unittest.main()

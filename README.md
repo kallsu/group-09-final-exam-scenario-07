@@ -4,12 +4,54 @@ Draft for Academic Affairs. Follow the assessment instructions published by the 
 
 The source baseline is the IoT Lesson 11 practical at course repository commit `c12a023caf30fb917d59215850617c53470d53b1`. It supplies simulated devices, Gateway, ingestion, PostgreSQL, FastAPI and the web dashboard. The added files support Scenario S07 evidence and CI, and the optional broker overlay changes only the application-side MQTT connection and topic namespace. The [scenario](SCENARIO.md) identifies the prototype work.
 
+## C21 numeric rejection (W2)
+
+D-200 assigns one shared validator to W2. X21 (s07-bad-01) and X25
+(s07-failure-03) both send shelf_weight with the string value "bad".
+They now reject with `shelf_weight requires a finite number` before queueing
+or either data insert. Traces retain each fixture's own event/run/device IDs;
+invalid values are not echoed in the reason.
+
+Both shelf_weight and customer_count accept finite JSON integers/floats at the
+validation boundary. Strings (including "450"), Booleans, null, missing values,
+NaN and infinity are rejected. Valid numbers such as 450 and 450.5 pass validation
+without coercion. No new minimum/maximum or integer-only count policy is imposed.
+C21 does not implement numeric rule processing: numeric transformation reports
+`Numeric processing awaits W3 rule integration`. Valid numeric readings do not
+become product-code rows while that integration is pending.
+
+Use the Python 3.12 check commands in the C02 section below. The shared broker
+suite loads X21/X25 directly from the supplied fixture file, verifies their exact
+rejection reason and proves no queue/insert attempt occurs. The database suite
+reuses `C02_TEST_DATABASE_URL` for its isolated Postgres harness. It checks both
+IDs have zero raw/typed rows and durable rejection traces, while an unrelated
+run's accepted product row remains untouched. A fresh randomly named schema per
+real test supplies repeatable reset without deleting any team's run data.
+
+Read-only inspection (after delivery to a matching scoped topic):
+
+```sql
+SELECT event_id, run_id FROM raw_events
+WHERE event_id IN ('s07-bad-01', 's07-failure-03');
+SELECT event_id, run_id FROM telemetry_events
+WHERE event_id IN ('s07-bad-01', 's07-failure-03');
+SELECT event_id, run_id, device_id, stage, outcome, error_message
+FROM ingestion_trace_events
+WHERE event_id IN ('s07-bad-01', 's07-failure-03')
+ORDER BY occurred_at, trace_event_id;
+```
+
+Expected: no rows in either data query; message_rejected traces with the numeric
+reason. These automated checks are not independent MQTT observation or Earn's
+completed F-03 runtime evidence. CLI/reset and the rest of the S07 stack still
+require their agreed integrations.
+
 ## C02 product ingestion (W2 implementation branch)
 
 This branch replaces the ingestion/schema boundary with S07 product-code support.
 The legacy gateway, dashboard SQL queries and runtime probe below still need W1,
 W4 and W5/6 updates. The full stack is not yet an S07 end-to-end demonstration.
-Numeric ingestion (C21), W3 rule-function integration, token-only handling,
+Valid numeric processing, W3 rule-function integration, token-only handling,
 retention, generated-secret wiring and the injection/reset CLI are follow-ups.
 
 The subscriber requires `PUBLIC_MQTT_RUN_ID` and listens at QoS 1 on
