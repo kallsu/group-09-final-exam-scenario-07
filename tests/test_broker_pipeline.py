@@ -8,7 +8,8 @@ import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
-from uuid import UUID
+from uuid import UUID, uuid4
+from datetime import datetime, timezone
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ingestion"))
 
@@ -27,12 +28,19 @@ class MemoryStore:
 
     def __init__(self):
         self.events = {}
+        self.raw_events = {}
         self.stages = []
 
     def record_stage(self, row):
         self.stages.append(row)
 
-    def insert(self, event):
+    def insert_raw(self, event):
+        if event.event_id in self.raw_events:
+            return False
+        self.raw_events[event.event_id] = event
+        return True
+
+    def insert_typed(self, event):
         if event.event_id in self.events:
             return False
         self.events[event.event_id] = event
@@ -134,45 +142,101 @@ class BrokerPipelineTests(unittest.TestCase):
         self.assertEqual(json.loads(calls[1].args[1]), {"type": "status_snapshot", "values": {"ac1": False}})
         self.assertEqual(calls[1].kwargs, {"qos": 1, "retain": True})
 
-    def test_public_envelope_flows_through_ingestion_and_duplicate_storage_boundary(self):
-        self.send_reading()
-        envelope = self.envelope()
-        queue, store, transformer = Queue(), MemoryStore(), EventTransformer()
-        subscriber = Subscriber("public-broker", 1883, queue, store, transformer, 1, 1)
-        worker = Worker(queue, store, transformer)
-        for _ in range(2):
-            subscriber.on_message(None, None, message("my-house/gw/out", envelope))
-            raw, trace = queue.get_nowait()
-            worker.process(raw, trace)
-            queue.task_done()
-        self.assertEqual(len(store.events), 1)
-        event = store.events[UUID(envelope["event_id"])]
-        self.assertEqual(event.raw_event, envelope)
-        self.assertEqual(str(event.numeric_value), "25")
-        self.assertEqual([row["stage"] for row in store.stages if row["stage"].startswith("database_")],
-                         ["database_write_started", "database_inserted", "database_write_started", "database_duplicate"])
-        stages_before_control = len(store.stages)
-        for kind in ("status", "status_snapshot", "command_sent", "error"):
-            subscriber.on_message(None, None, message("my-house/gw/out", {"type": kind}))
-        self.assertTrue(queue.empty())
-        self.assertEqual(len(store.stages), stages_before_control)
 
-    def test_false_telemetry_is_stored_and_malformed_envelope_is_rejected(self):
-        self.send_reading({"sensor_id": "sm1", "value": False, "timestamp": self.reading["timestamp"]},
-                          topic="my-house/gw/sm1/smoke")
-        envelope = self.envelope()
-        queue, store, transformer = Queue(), MemoryStore(), EventTransformer()
-        subscriber = Subscriber("public-broker", 1883, queue, store, transformer, 1, 1)
-        subscriber.on_message(None, None, message("my-house/gw/out", envelope))
-        raw, trace = queue.get_nowait()
-        Worker(queue, store, transformer).process(raw, trace)
-        event = store.events[UUID(envelope["event_id"])]
-        self.assertIs(event.boolean_value, False)
+
+class ProductIngestionTests(unittest.TestCase):
+    def setUp(self):
+        cases = json.loads((Path(__file__).resolve().parents[1] / "fixtures/scenario-cases.yml").read_text())
+        self.fixture = next(case["payload"] for case in cases["fixtures"] if case["id"] == "S07-X02")
+        self.queue, self.store, self.transformer = Queue(), MemoryStore(), EventTransformer()
+        with patch.dict(os.environ, {"PUBLIC_MQTT_RUN_ID": self.fixture["run_id"]}):
+            self.subscriber = Subscriber("public-broker", 1883, self.queue, self.store, self.transformer, 1, 1)
+        self.topic = f"128-354/s07/{self.fixture['run_id']}/telemetry/SHOP-01"
+        self.worker = Worker(self.queue, self.store, self.transformer)
+
+    def deliver(self, payload=None, topic=None):
+        self.subscriber.on_message(None, None, message(topic or self.topic, self.fixture if payload is None else payload))
+        while not self.queue.empty():
+            raw, trace = self.queue.get_nowait()
+            self.worker.process(raw, trace)
+            self.queue.task_done()
+
+    def test_x02_stores_exact_payload_and_typed_string_once(self):
+        self.deliver()
+        self.deliver()
+        self.assertEqual(len(self.store.raw_events), 1)
+        self.assertEqual(len(self.store.events), 1)
+        event = self.store.events[self.fixture["event_id"]]
+        self.assertEqual(event.raw_event, self.fixture)
+        self.assertEqual((event.event_id, event.run_id, event.device_id),
+                         (self.fixture["event_id"], self.fixture["run_id"], "SHOP-01"))
+        self.assertEqual((event.string_value, event.unit, event.status), ("P-01", "code", "accepted"))
         self.assertIsNone(event.numeric_value)
-        subscriber.on_message(None, None, message("my-house/gw/out", {**envelope, "event_id": "invalid"}))
-        self.assertTrue(queue.empty())
-        self.assertEqual(store.stages[-1]["stage"], "message_rejected")
-        self.assertEqual(len(store.events), 1)
+        self.assertIsNone(event.low_stock)
+        self.assertIsNone(event.full)
+        self.assertEqual(event.observed_at, datetime(2026, 11, 25, 12, tzinfo=timezone.utc))
+        stages = [row["stage"] for row in self.store.stages]
+        self.assertLess(stages.index("raw_inserted"), stages.index("database_inserted"))
+        self.assertEqual(stages.count("database_inserted"), 1)
+        self.assertIn("raw_duplicate", stages)
+        self.assertTrue(all(row["run_id"] == self.fixture["run_id"] for row in self.store.stages))
+
+    def test_subscription_uses_scoped_topic_qos_and_distinct_client_id(self):
+        client = Mock()
+        self.subscriber.on_connect(client, None, None, SimpleNamespace(is_failure=False), None)
+        client.subscribe.assert_called_once_with(self.topic.replace("SHOP-01", "+"), qos=1)
+        with patch.dict(os.environ, {"PUBLIC_MQTT_RUN_ID": self.fixture["run_id"]}), patch("subscriber.mqtt.Client") as factory:
+            subscriber = Subscriber("host", 1883, self.queue, self.store, self.transformer, 2, 2)
+        self.assertEqual(factory.call_args.kwargs["client_id"], "s07-synthetic-run-01-ingestion-2")
+        self.assertEqual(subscriber.topic, "$share/ingestion/128-354/s07/synthetic-run-01/telemetry/+")
+
+    def test_safe_ids_and_both_timestamp_forms(self):
+        for event_id in (str(uuid4()), "A", "A" * 64, "s07-event-02"):
+            for timestamp in (1795608000, "2026-11-25T12:00:00Z", "2026-11-25T12:00:00+00:00"):
+                with self.subTest(event_id=event_id, timestamp=timestamp):
+                    event = self.transformer.transform({**self.fixture, "event_id": event_id, "timestamp": timestamp})
+                    self.assertEqual(event.event_id, event_id)
+                    self.assertEqual(event.observed_at, datetime(2026, 11, 25, 12, tzinfo=timezone.utc))
+
+    def test_invalid_product_envelopes_never_reach_raw_or_typed_store(self):
+        variants = [{**self.fixture, "event_id": value} for value in ("", "a" * 65, "a_b", 7)]
+        variants += [{**self.fixture, "timestamp": value} for value in (True, -1, 1.5, "2026-11-25", "2026-11-25T12:00:00", "2026-11-25T12:00:00+07:00", "bad")]
+        variants += [{**self.fixture, "value": value} for value in (None, True, 123, "", " ")]
+        variants += [{key: value for key, value in self.fixture.items() if key != "run_id"},
+                     {**self.fixture, "run_id": ""}, {**self.fixture, "sensor_field": "feature_token"},
+                     {**self.fixture, "collection_allowed": "false"}]
+        for raw in variants:
+            with self.subTest(raw=raw):
+                self.deliver(raw)
+                self.assertEqual(self.store.stages[-1]["stage"], "message_rejected")
+        self.assertFalse(self.store.raw_events)
+        self.assertFalse(self.store.events)
+
+    def test_scope_mismatch_and_invalid_json_are_rejected(self):
+        self.deliver({**self.fixture, "run_id": "another-run"})
+        self.deliver(topic=self.topic.replace("SHOP-01", "SHOP-02"))
+        self.subscriber.on_message(None, None, SimpleNamespace(topic=self.topic, payload=b"not-json"))
+        self.assertFalse(self.store.raw_events)
+        self.assertFalse(self.store.events)
+        self.assertEqual(sum(row["outcome"] == "rejected" for row in self.store.stages), 3)
+
+    def test_extra_token_fields_are_stripped_before_storage(self):
+        raw = {**self.fixture, "collection_allowed": False, "feature_token": "synthetic-secret", "extra": {"feature_token": "synthetic-secret"}}
+        self.deliver(raw)
+        event = self.store.events[raw["event_id"]]
+        self.assertNotIn("synthetic-secret", json.dumps(event.raw_event))
+        self.assertNotIn("synthetic-secret", json.dumps(self.store.stages, default=str))
+        self.assertEqual(raw["feature_token"], "synthetic-secret")
+
+    def test_failed_typed_write_leaves_raw_and_redelivery_does_not_retry(self):
+        with patch.object(self.store, "insert_typed", side_effect=RuntimeError("synthetic-secret")) as typed:
+            self.deliver()
+            self.deliver()
+        typed.assert_called_once()
+        self.assertEqual(len(self.store.raw_events), 1)
+        self.assertFalse(self.store.events)
+        self.assertIn("database_write_failed", [row["stage"] for row in self.store.stages])
+        self.assertNotIn("synthetic-secret", json.dumps(self.store.stages, default=str))
 
 
 if __name__ == "__main__":

@@ -4,6 +4,86 @@ Draft for Academic Affairs. Follow the assessment instructions published by the 
 
 The source baseline is the IoT Lesson 11 practical at course repository commit `c12a023caf30fb917d59215850617c53470d53b1`. It supplies simulated devices, Gateway, ingestion, PostgreSQL, FastAPI and the web dashboard. The added files support Scenario S07 evidence and CI, and the optional broker overlay changes only the application-side MQTT connection and topic namespace. The [scenario](SCENARIO.md) identifies the prototype work.
 
+## C02 product ingestion (W2 implementation branch)
+
+This branch replaces the ingestion/schema boundary with S07 product-code support.
+The legacy gateway, dashboard SQL queries and runtime probe below still need W1,
+W4 and W5/6 updates. The full stack is not yet an S07 end-to-end demonstration.
+Numeric ingestion (C21), W3 rule-function integration, token-only handling,
+retention, generated-secret wiring and the injection/reset CLI are follow-ups.
+
+The subscriber requires `PUBLIC_MQTT_RUN_ID` and listens at QoS 1 on
+`128-354/s07/<run_id>/telemetry/+`. Each payload must have matching run/device
+IDs and topic. Client IDs are `s07-<run_id>-ingestion-<index>`.
+Use the fixed `synthetic-run-01` only for local fixture checks; public runs need
+fresh unpredictable run IDs. The current Compose file does not set this variable.
+
+The unchanged X02 fixture is accepted without adding `type`/`metric` or rewriting
+its ID. It produces raw payload plus a typed string value `P-01`, unit `code`,
+status `accepted` and NULL numeric/rule outputs. PostgreSQL reserves `FULL`,
+so SQL queries must quote the agreed column as `"full"`. Raw commits first. A duplicate
+source ID records `raw_duplicate` and does not attempt typed persistence again.
+If typed persistence fails, raw stays committed and that ID remains missed.
+Trace rows include source event/run IDs, separate from the delivery trace UUID.
+
+### Repeatable local checks (PowerShell)
+
+Use a Python 3.12 environment with the repository requirements installed.
+The commands below assume a repo-local Python 3.12 environment at `.venv/checks`.
+Install all declared requirements there first; this needs package-index access.
+The development fallback used an existing dependency-equipped Python 3.12 image
+when local package installation was blocked by DNS.
+
+```powershell
+$env:Path = (Join-Path (Get-Location) '.venv/checks/Scripts') + ';' + $env:Path
+python --version
+python -m unittest discover -s tests -p test_broker_pipeline.py -v
+python -m unittest discover -s tests -p test_ingestion_database.py -v
+python -m unittest discover -s tests -p test_ingestion_shutdown.py -v
+python tools/project.py check
+```
+
+Database tests skip explicitly unless `C02_TEST_DATABASE_URL` is set. For an
+isolated disposable Postgres (no persistent volume, random loopback-only port):
+
+```powershell
+docker run --detach --rm --name codex-s07-c02-check --publish 127.0.0.1::5432 --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18.6
+docker exec codex-s07-c02-check pg_isready -U postgres
+$portLine = docker port codex-s07-c02-check 5432
+$testPort = ($portLine -split ':')[-1]
+$env:C02_TEST_DATABASE_URL = "postgresql://postgres@127.0.0.1:$testPort/postgres"
+python -m unittest discover -s tests -p test_ingestion_database.py -v
+docker stop codex-s07-c02-check
+Remove-Item Env:C02_TEST_DATABASE_URL
+```
+
+Wait for `pg_isready` to report accepting connections before running tests.
+Use a different container name if this one already exists. Each real database test
+creates and removes only its own randomly named schema. The tests load X02 from
+`fixtures/scenario-cases.yml`, inspect real raw/typed values, exercise concurrent
+duplicate claims, and prove a typed constraint failure cannot undo raw acceptance.
+This infrastructure check is not the documented C24 one-shot fault demonstration.
+
+### Read-only inspection of an initialized S07 database
+
+```sql
+SELECT event_id, run_id, payload, observed_at, received_at
+FROM raw_events WHERE event_id = 's07-event-02';
+SELECT event_id, run_id, device_id, sensor_field, string_value,
+       numeric_value, unit, status, low_stock, "full", observed_at
+FROM telemetry_events WHERE event_id = 's07-event-02';
+SELECT event_id, run_id, stage, outcome, error_message
+FROM ingestion_trace_events WHERE event_id = 's07-event-02'
+ORDER BY occurred_at, trace_event_id;
+```
+
+`database/init.sql` applies only to new databases. Existing Lesson 11 volumes are
+not automatically migrated. Do not delete a team's database to apply this change.
+The agreed run-scoped reset CLI is not implemented here. Repeated automated C02
+checks reset by using fresh isolated stores/schemas, leaving other runs untouched.
+A manual X02 publisher can load its payload from the fixture and use paho's
+`publish.single` with the matching scoped topic, QoS 1 and the local broker.
+
 ## Start the stack
 
 Run from this repository root. Use Docker with Compose v2, Python 3.12 and Node 22 for the supplied checks. The [Compose file](compose.yaml) builds the [simulator](Dockerfile), [API](backend-api/Dockerfile), [ingestion](ingestion/Dockerfile) and [frontend](frontend-web/Dockerfile). It starts the Gateway, simulator, local broker, PostgreSQL and web/API services. Published MQTT, API and web endpoints bind to loopback by default. [Group settings](group.yml) record the defaults and the [workflow guide](GITHUB-ACTIONS.md) gives the test commands. Keep the settings and documented commands aligned when customising the interface.
@@ -19,7 +99,7 @@ Open [the API readiness endpoint](http://127.0.0.1:18000/api/v1/health) and [the
 
 If startup fails, check `docker compose ps` and `docker compose logs gateway ingestion postgres backend`. Check the port mappings and use the browser's API requests to distinguish an empty history from a failed read. Restart with `docker compose down` followed by the startup command. This retains SQL data. For a disposable test, start with `docker compose -p s07-replay up --build --wait` and finish with `docker compose -p s07-replay down --volumes`. This erases that test project's database.
 
-## Seed synthetic data
+## Legacy baseline: seed synthetic data
 
 These instructions exercise the Lesson 11 baseline.
 
@@ -31,7 +111,7 @@ To test ingestion at the Gateway output boundary, publish [the baseline temperat
 mosquitto_pub -h 127.0.0.1 -p 11883 -q 1 -t my-house/gw/out -f reading.json
 ```
 
-## Inspect readings and actuator state
+## Legacy baseline: inspect readings and actuator state
 
 Use the dashboard ON/OFF controls to check the reported actuator state, freshness and Environment feedback. The [OpenAPI page](http://127.0.0.1:18000/api/doc) documents registration and actuator endpoints. Use `GET /api/v1/actuators` to inspect status and `POST /api/v1/actuators/ac1/commands` with `{"command":"set_power","value":true}` to send the baseline command.
 

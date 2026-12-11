@@ -21,10 +21,20 @@ class Worker:
             trace.record(self.store, "transform_failed", "failed", worker_name=name, error=exc)
             return
         trace.record(self.store, "transform_succeeded", "succeeded", worker_name=name)
+        try:
+            new_raw = self.store.insert_raw(event)
+        except Exception as exc:
+            trace.record(self.store, "raw_write_failed", "failed", worker_name=name,
+                         error=RuntimeError(f"Raw write failed ({type(exc).__name__})"))
+            return
+        trace.record(self.store, "raw_inserted" if new_raw else "raw_duplicate",
+                     "succeeded" if new_raw else "duplicate", worker_name=name)
+        if not new_raw:
+            return  # D-015: redelivery never retries a missed typed write.
         trace.record(self.store, "database_write_started", "started", worker_name=name)
         started = monotonic()
         try:
-            inserted = self.store.insert(event)
+            inserted = self.store.insert_typed(event)
         except Exception as exc:
             # Avoid persisting database exception text, which may contain credentials.
             error = RuntimeError(f"Database write failed ({type(exc).__name__})")
@@ -42,6 +52,6 @@ class Worker:
             try:
                 self.process(raw, trace)
             except Exception:
-                logging.exception("Unexpected worker error")
+                logging.error("Unexpected worker error; payload and exception details omitted")
             finally:
                 self.queue.task_done()

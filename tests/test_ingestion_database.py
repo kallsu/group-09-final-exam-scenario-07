@@ -1,0 +1,166 @@
+"""C02 persistence boundaries; real Postgres tests opt in with C02_TEST_DATABASE_URL."""
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import datetime, timezone
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+from uuid import uuid4
+
+import psycopg
+from psycopg import sql
+from psycopg_pool import ConnectionPool
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "ingestion"))
+from database import Database
+from event_transformer import EventTransformer
+
+
+def fixture_event():
+    cases = json.loads((ROOT / "fixtures/scenario-cases.yml").read_text())
+    raw = next(case["payload"] for case in cases["fixtures"] if case["id"] == "S07-X02")
+    return EventTransformer().transform(raw)
+
+
+class RecordingPool:
+    def __init__(self, duplicate=False, existing=None, fail_typed=False):
+        self.actions = []
+        self.duplicate, self.existing, self.fail_typed = duplicate, existing, fail_typed
+
+    def connection(self):
+        pool = self
+        class Connection:
+            def __enter__(self):
+                pool.actions.append(("begin",))
+                return self
+
+            def execute(self, statement, params):
+                pool.actions.append(("execute", statement, params))
+                if "INSERT INTO telemetry_events" in statement and pool.fail_typed:
+                    raise RuntimeError("private database internals")
+                return SimpleNamespace(rowcount=0 if pool.duplicate else 1,
+                                       fetchone=lambda: pool.existing)
+
+            def __exit__(self, kind, value, traceback):
+                pool.actions.append(("rollback" if kind else "commit",))
+        return Connection()
+
+
+class DatabaseBoundaryTests(unittest.TestCase):
+    def test_raw_is_committed_before_typed_transaction_and_values_are_bound(self):
+        pool, event = RecordingPool(), fixture_event()
+        store = Database(pool)
+        self.assertTrue(store.insert_raw(event))
+        self.assertEqual(pool.actions[-1], ("commit",))
+        self.assertTrue(store.insert_typed(event))
+        self.assertEqual([action[0] for action in pool.actions],
+                         ["begin", "execute", "commit", "begin", "execute", "commit"])
+        raw, typed = [action for action in pool.actions if action[0] == "execute"]
+        self.assertNotIn(event.event_id, raw[1])
+        self.assertNotIn(event.string_value, typed[1])
+        self.assertEqual(raw[2][:3], (event.event_id, event.run_id, event.device_id))
+        self.assertEqual(raw[2][4].obj, event.raw_event)
+        self.assertEqual(typed[2][5:9], (None, "P-01", "code", "accepted"))
+
+    def test_typed_error_rolls_back_only_its_transaction(self):
+        pool, event = RecordingPool(fail_typed=True), fixture_event()
+        store = Database(pool)
+        store.insert_raw(event)
+        with self.assertRaises(RuntimeError):
+            store.insert_typed(event)
+        self.assertEqual([action[0] for action in pool.actions if action[0] in ("commit", "rollback")],
+                         ["commit", "rollback"])
+
+    def test_same_scope_raw_duplicate_is_reported(self):
+        event = fixture_event()
+        pool = RecordingPool(duplicate=True, existing=(event.run_id, event.device_id))
+        self.assertFalse(Database(pool).insert_raw(event))
+
+    def test_cross_run_event_id_collision_is_rejected(self):
+        pool = RecordingPool(duplicate=True, existing=("another-run", "SHOP-01"))
+        with self.assertRaisesRegex(ValueError, "different scope"):
+            Database(pool).insert_raw(fixture_event())
+
+
+@unittest.skipUnless(os.getenv("C02_TEST_DATABASE_URL"), "Set C02_TEST_DATABASE_URL for isolated Postgres checks")
+class PostgresProductTests(unittest.TestCase):
+    def setUp(self):
+        self.url = os.environ["C02_TEST_DATABASE_URL"]
+        self.schema = "c02_" + uuid4().hex
+        self.pool = None
+        self.addCleanup(self.cleanup)
+        with psycopg.connect(self.url, autocommit=True) as conn:
+            conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(self.schema)))
+            conn.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema)))
+            conn.execute((ROOT / "database/init.sql").read_text())
+        self.pool = ConnectionPool(self.url, min_size=1, max_size=4, open=True,
+                                   kwargs={"options": f"-c search_path={self.schema}"})
+        self.store, self.event = Database(self.pool), fixture_event()
+
+    def cleanup(self):
+        if self.pool is not None:
+            self.pool.close()
+        with psycopg.connect(self.url, autocommit=True) as conn:
+            conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(self.schema)))
+
+    def counts(self):
+        with self.pool.connection() as conn:
+            return (conn.execute("SELECT count(*) FROM raw_events").fetchone()[0],
+                    conn.execute("SELECT count(*) FROM telemetry_events").fetchone()[0])
+
+    def test_x02_actual_raw_typed_values_and_duplicate(self):
+        self.assertTrue(self.store.insert_raw(self.event))
+        self.assertTrue(self.store.insert_typed(self.event))
+        self.assertFalse(self.store.insert_raw(self.event))
+        self.assertEqual(self.counts(), (1, 1))
+        with self.pool.connection() as conn:
+            raw = conn.execute("SELECT payload FROM raw_events WHERE event_id=%s", (self.event.event_id,)).fetchone()[0]
+            typed = conn.execute('SELECT event_id,run_id,device_id,string_value,numeric_value,unit,status,low_stock,"full",observed_at FROM telemetry_events').fetchone()
+        self.assertEqual(raw, self.event.raw_event)
+        self.assertEqual(typed, (self.event.event_id, self.event.run_id, "SHOP-01", "P-01", None,
+                                 "code", "accepted", None, None, datetime(2026, 11, 25, 12, tzinfo=timezone.utc)))
+
+    def test_real_typed_constraint_failure_keeps_committed_raw(self):
+        self.store.insert_raw(self.event)
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            self.store.insert_typed(replace(self.event, string_value=None))
+        self.assertEqual(self.counts(), (1, 0))
+        self.assertFalse(self.store.insert_raw(self.event))
+        fresh = replace(self.event, event_id="s07-event-02-fresh")
+        self.store.insert_raw(fresh)
+        self.store.insert_typed(fresh)
+        self.assertEqual(self.counts(), (2, 1))
+
+    def test_concurrent_deliveries_claim_raw_once(self):
+        def deliver(_):
+            if self.store.insert_raw(self.event):
+                self.store.insert_typed(self.event)
+                return True
+            return False
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            inserted = list(executor.map(deliver, range(8)))
+        self.assertEqual(sum(inserted), 1)
+        self.assertEqual(self.counts(), (1, 1))
+
+    def test_different_run_collision_preserves_original(self):
+        self.store.insert_raw(self.event)
+        with self.assertRaisesRegex(ValueError, "different scope"):
+            self.store.insert_raw(replace(self.event, run_id="another-run"))
+        self.assertEqual(self.counts(), (1, 0))
+
+    def test_trace_accepts_string_source_id_and_run_id(self):
+        from message_trace import MessageTrace
+        trace = MessageTrace(self.event.event_id, None, self.event.device_id, self.event.run_id)
+        trace.record(self.store, "raw_inserted", "succeeded")
+        with self.pool.connection() as conn:
+            row = conn.execute("SELECT event_id,run_id,stage FROM ingestion_trace_events").fetchone()
+        self.assertEqual(row, (self.event.event_id, self.event.run_id, "raw_inserted"))
+
+
+if __name__ == "__main__":
+    unittest.main()
