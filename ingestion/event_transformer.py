@@ -1,3 +1,4 @@
+import math
 import re
 from datetime import datetime, timezone
 
@@ -16,7 +17,7 @@ def safe_id(value):
 
 
 class EventTransformer:
-    """C02 product telemetry; other sensor paths belong to their case PRs."""
+    """Validate product/numeric input; numeric processing awaits W3 integration."""
 
     def timestamp(self, value):
         try:
@@ -38,10 +39,17 @@ class EventTransformer:
             if not safe_id(raw.get(field)):
                 raise ValueError(f"{field} requires 1-64 letters, digits or dashes")
         self.timestamp(raw.get("timestamp"))
-        if raw.get("sensor_field") != "product_code":
-            raise ValueError("sensor_field is not supported by the C02 product path")
-        if not isinstance(raw.get("value"), str) or not raw["value"].strip():
-            raise ValueError("product_code requires a non-empty string")
+        field, value = raw.get("sensor_field"), raw.get("value")
+        if field == "product_code":
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError("product_code requires a non-empty string")
+        elif field in ("shelf_weight", "customer_count"):
+            # JSON Booleans are Python ints' subclasses: use exact types.
+            # Integers are finite without conversion (large ints can overflow float()).
+            if type(value) not in (int, float) or (type(value) is float and not math.isfinite(value)):
+                raise ValueError(f"{field} requires a finite number")
+        else:
+            raise ValueError("sensor_field is not supported")
         if not isinstance(raw.get("unit"), str) or not raw["unit"].strip():
             raise ValueError("unit requires a non-empty string")
         if "collection_allowed" in raw and type(raw["collection_allowed"]) is not bool:
@@ -49,6 +57,9 @@ class EventTransformer:
 
     def transform(self, raw):
         self.validate(raw)
+        if raw["sensor_field"] != "product_code":
+            # Never silently store a validated numeric input as a product string.
+            raise ValueError("Numeric processing awaits W3 rule integration")
         sanitized = {key: value for key, value in raw.items() if key in PRODUCT_FIELDS}
         return TelemetryEvent(event_id=raw["event_id"], run_id=raw["run_id"],
                               device_id=raw["device_id"], sensor_field="product_code",
