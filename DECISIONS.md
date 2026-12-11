@@ -1,0 +1,240 @@
+# Decision log · Group 09 · S07
+
+Every project-level decision, with its justification. Add an entry in the same PR that implements the decision. Never delete an entry: if a decision changes, add a new one and mark the old one `Superseded by D-NNN`.
+
+## Entry format
+
+```
+## D-NNN: <short title>
+- Status: Proposed | Accepted | Superseded by D-NNN
+- Owner: <workstream / student>   Date: YYYY-MM-DD   PR: #<n>
+- Context: what problem or ambiguity forced a choice (cite SCENARIO.md / RUBRIC.md / fixture IDs).
+- Options considered: A) … B) … C) …
+- Decision: the option chosen.
+- Justification: why this option beats the others for THIS project and rubric.
+- Trade-off accepted: what we give up.
+- Verified by: test, command or fixture case that proves it works (or "n/a" for process decisions).
+```
+
+---
+
+## D-001: Split work by the course's workstreams, merging W5 and W6
+- Status: Accepted · Owner: team · Date: 2026-12-10
+- Context: `fixtures/scenario-cases.yml` defines 6 workstreams (W1–W6); we are 5 people. The viva fails anyone who "cannot identify their own contribution".
+- Options considered: A) course workstreams with W5+W6 merged; B) vertical slices by user story; C) custom split.
+- Decision: A.
+- Justification: matches the course's own structure, so ownership is easy to show. W1–W4 each carry exactly one failure case (F-01..F-04), which maps one-to-one to `debugging.yml` contributors. W5 and W6 share the same cases (C20, C30) and both are cross-cutting. Vertical slices would make all 5 edit the same ingestion, schema and dashboard files, causing conflicts and blurry ownership.
+- Trade-off accepted: each person goes deep on one pipeline stage only. Breadth comes from D-003 and D-004.
+- Verified by: n/a (process).
+
+## D-002: Two integrators, owning W5/6 and W2
+- Status: Accepted · Owner: team · Date: 2026-12-10
+- Context: someone must own `main`, merges and cross-slice consistency.
+- Options considered: A) shared via PR review only; B) one integrator; C) two integrators.
+- Decision: C. The integrator owns W5/6 (README, clean start, CI probe, evidence assembly, cost); the co-integrator owns W2 (ingestion and raw store).
+- Justification: W5/6 touches every slice, so it is natural for whoever assembles the final submission. W2 is where the shared data contract is enforced, so its owner guards the contract. Two people avoid a single bottleneck on a rushed timeline.
+- Trade-off accepted: the integrators carry extra coordination load on top of a workstream.
+- Verified by: n/a (process).
+
+## D-003: PR reviews follow the data flow downstream
+- Status: Accepted · Owner: team · Date: 2026-12-10
+- Context: the viva asks every student about data flow across the whole system.
+- Options considered: A) downstream chain (W1→W2→W3→W4→W5/6→W1); B) any free member; C) round-robin.
+- Decision: A.
+- Justification: each reviewer learns one interface from both sides (what they consume and what their neighbour produces), which is exactly the data-flow knowledge the viva tests. "Any free member" tends to concentrate reviews on 1–2 people.
+- Trade-off accepted: a reviewer may be blocked on their own work. The integrators can step in as backup reviewers.
+- Verified by: n/a (process).
+
+## D-004: Detailed PRs with a "Design rationale" section and this decision log
+- Status: Accepted · Owner: team · Date: 2026-12-10
+- Context: the professor quizzes everyone on everything, and `STUDENT-GUIDE.md` asks us to "record design choices and trade-offs" but to "keep viva notes out of the repository and ZIP".
+- Options considered: A) existing PR template only; B) template plus a rationale section plus this log; C) committed Q&A notes.
+- Decision: B. Q&A rehearsal lists stay outside the repo.
+- Justification: the existing template records *what* was done, not *why*, and the viva asks why. Rationale is explicitly requested; committed viva notes are explicitly forbidden, so C is ruled out.
+- Trade-off accepted: writing PRs takes longer. The agents draft them; the humans review.
+- Verified by: n/a (process).
+
+## D-005: Phase 0 shared contract before parallel work
+- Status: Accepted · Owner: integrators · Date: 2026-12-10
+- Context: the fixtures contradict the starter code (event_id is not a UUID, ISO vs Unix timestamps, new metrics have no typed column, raw and SQL share one row, the topic namespace is not implemented).
+- Options considered: A) integrators land a contract PR first; B) everyone starts and adapts later; C) whole-team design meeting.
+- Decision: A, reviewed by all 5.
+- Justification: without a single contract, W1 would publish formats that W2 rejects, and we would only find out at integration, when a rushed project has no time left to fix it. Review by all 5 keeps shared understanding without a long meeting.
+- Trade-off accepted: coding waits until the contract PR merges; meanwhile everyone reads their area and drafts issues.
+- Verified by: the contract PR's tests and fixture mapping.
+
+## D-006: Owners draft their own evidence; the integrator assembles
+- Status: Accepted · Owner: team · Date: 2026-12-10
+- Context: `group-answer.yml`, `debugging.yml` and `cost-benefit.yml` are shared files; the peer review and viva reward verifiable personal contribution.
+- Options considered: A) owners draft, integrator assembles; B) the integrator writes everything.
+- Decision: A.
+- Justification: `debugging.yml` records a `student_id` per failure case, so authorship should be real. Spreading authorship gives everyone evidence they wrote and understand, and avoids an integrator bottleneck at the evidence step.
+- Trade-off accepted: shared YAML files may need merge coordination. The integrator merges them last.
+- Verified by: `python tools/project.py check`.
+
+## D-007: AI agents are allowed; each person logs their own material AI use
+- Status: Accepted · Owner: team · Date: 2026-12-10
+- Context: `AI-EVIDENCE.md` describes browser chatbots for preparation; the professor has separately permitted agents. The validator requires AI entries, and the viva excludes AI.
+- Decision: use agents (any tool); each student keeps `evidence/ai-use/<id>.yml`, drafted by their agent and reviewed by the student; we keep the professor's written permission.
+- Justification: the logs keep AI use attributable, as required. Agents must explain their output so each student can answer without AI in the viva.
+- Trade-off accepted: logging overhead after each significant task.
+- Verified by: the schema validation in `tools/project.py check`.
+
+---
+
+# Phase 0: shared contract (decided 2026-12-11)
+
+Citations: `fixture:N` = `fixtures/scenario-cases.yml` line N. Other paths are repo-relative, with line numbers as of commit ac4eabe.
+
+## D-008: Event envelope is fixture-compatible
+- Status: Accepted · Owner: integrators · Date: 2026-12-11 · PR: (contract PR)
+- Context: the course fixtures use `event_id` values like `"s07-event-01"`, ISO-8601 timestamps, `sensor_field` and string values (fixture:402-414), and require injection to "preserve event_id and device_id" (fixture:894). The baseline validator requires a UUID `event_id`, an integer Unix timestamp, `type: "telemetry"` and a metric in {temperature, pm25, smoke, leak} (ingestion/event_transformer.py:14-35). `STUDENT-GUIDE.md:21` says "Use a fresh UUID for each rerun".
+- Options considered: A) fixture-compatible envelope; B) strict baseline envelope (UUID + Unix int), with the injection tool rewriting fixtures.
+- Decision: A.
+  - Fields follow the fixtures: `event_id`, `run_id`, `device_id`, `timestamp`, `sensor_field`, `value`, `unit`, plus optional context fields (`collection_allowed`, `role`, …).
+  - `event_id` is a UUID, or a safe ID string (letters, digits and dashes, at most 64 characters).
+  - `timestamp` is ISO-8601 UTC or a Unix integer, normalised to `timestamptz`.
+  - `value` is typed per `sensor_field`: `shelf_weight` and `customer_count` are numeric; `product_code` and `feature_token` are strings.
+  - `run_id` is stored on every row.
+- Justification: staff inject the fixtures as written. With B, every course fixture would be rejected, or the injection would break "preserve event_id". Accepting UUIDs as well keeps the guide's "fresh UUID per rerun" possible.
+- Trade-off accepted: the validator is more permissive than a single strict format, and the timestamp parsing has two paths to test.
+- Verified by: X01–X31 inject without envelope rejection (except the intended rejections C21/C25); unit tests cover both timestamp forms.
+
+## D-009: Separate raw table, written before the typed SQL row
+- Status: Accepted · Owner: W2 · Date: 2026-12-11
+- Context: F-02/C24 require "raw present, SQL absent" after an injected SQL write failure (fixture:330, :844). The baseline keeps the raw JSON and the typed values in one row (database/init.sql:44-72; README.md:51), so a failed write loses both.
+- Options considered: A) a separate `raw_events` table in the same Postgres; B) raw JSON files on a volume; C) keep the single row.
+- Decision: A. Ingestion validates, strips tokens (D-013), inserts into `raw_events`, then inserts the typed row in a separate statement. Invalid events are rejected before the raw insert (F-03).
+- Justification: C makes F-02 impossible to pass. B needs its own read tool and its own reset logic, and is harder to inspect "read-only by event_id". A keeps one read-only SQL lookup per store and isolates the typed-write failure.
+- Trade-off accepted: both stores share one database server, so they are separate tables rather than separate systems. A full database outage affects both (that case is F-04).
+- Verified by: C24/X24 shows the failed ID with raw present and SQL absent; the fresh ID is present in both.
+
+## D-010: Spec topic namespace on the public side; the gateway relays
+- Status: Accepted · Owner: W1 · Date: 2026-12-11
+- Context: the spec requires `128-354/s07/{run_id}/{telemetry|command|state}/{device_id}`, client IDs `s07-{run_id}-{role}`, QoS 1, JSON UTF-8 and a distinct observer (fixture:883-891). The baseline uses `iot-class/<run>/gw/in|out` (configurations/constants.py:9-11).
+- Options considered: A) devices → private broker → the gateway relays onto the spec topics; B) devices publish straight to the spec topics.
+- Decision: A, with a fresh unpredictable alphanumeric `run_id` per run. CI uses the local `public-broker` container; the assessed run uses `test.mosquitto.org` via `compose.external.yaml`.
+- Justification: the gateway is a required component (tools/validate.py:14-15) and keeps a clear "edge" job: it validates and filters before anything reaches the public internet. Devices never need internet access. The random `run_id` separates our traffic from other groups' and is hard to guess.
+- Trade-off accepted: one extra hop. The topic scheme now differs between the private side (`my-house/gw/...`) and the public side.
+- Verified by: an independent observer client subscribed to the scoped topics records the event ID, topic, timestamp and payload.
+
+## D-011: Replace the Lesson 11 devices with SHOP-01
+- Status: Accepted · Owner: team · Date: 2026-12-11
+- Context: the scenario is a shop (SCENARIO.md:3). The baseline devices (temperature, PM2.5, smoke, gas, AC, fan; configurations/device_registry.py:27-72) are not part of S07, yet about 8 test files and both CI probes depend on them (tools/project.py:108-157).
+- Options considered: A) keep the baseline and add S07 alongside it; B) replace it with S07 only.
+- Decision: B. SHOP-01 has 4 sensors (feature token, product selection, shelf weight, customer count) and 4 actuators (camera shutter, product display, shelf indicator, entrance display). Tests and CI probes are rewritten for S07.
+- Justification: the team chose a submission focused on the scenario, with no unrelated code to maintain or defend in the viva.
+- Trade-off accepted: more rewriting up front. The tests and probes must be green again before the submission merge, because a missing or non-repeatable test run is a Fail trigger (RUBRIC.md).
+- Verified by: `python tools/project.py check` and the CI runtime probes, using an S07 probe fixture.
+
+## D-011b: Remove the personal-records feature, keep the auth core
+- Status: Accepted · Owner: W4 (with W2) · Date: 2026-12-11
+- Context: the Lesson 11 "fictional personal records" demo (personal_access_* endpoints, dashboard section, tests, and the demo tokens in frontend-web/scripts/personal-access.js:4-12) is not part of S07. Its bearer-token and scope mechanism (backend-api/app/demo_identity.py, actor scopes) is what D-014 reuses.
+- Options considered: A) remove the feature, keep the auth core; B) keep everything.
+- Decision: A.
+- Justification: less non-scenario code, fewer credentials in the repo, and the auth concept stays in place for the operator role.
+- Trade-off accepted: the personal-access tests have to be removed or replaced by operator-auth tests.
+- Verified by: operator-auth tests (401/403 without a valid operator token).
+
+## D-011c: Keep the service structure, replace the device models
+- Status: Accepted · Owner: team · Date: 2026-12-11
+- Context: `tools/validate.py:14-15` requires the folders actuators, backend-api, configurations, database, devices, environment, frontend-web, gateway, ingestion and sensors.
+- Options considered: A) same services with new device models; B) drop the environment simulation.
+- Decision: A. `environment/` simulates the shop: shelf weight, customer count, product picks, and the effect of the shutter on token collection.
+- Justification: keeps validate.py and compose valid, gives each workstream an existing folder, and gives actuator effects (shutter closed → no token) a place to happen.
+- Trade-off accepted: the environment simulation must be re-modelled rather than deleted.
+- Verified by: the stack starts with `docker compose up --build --wait`; C01/C22 show the shutter effect.
+
+## D-012: Rule boundaries follow the literal wording
+- Status: Accepted · Owner: W3 (W4 for "full") · Date: 2026-12-11
+- Context: "weight below 500 g" (fixture:29, :69); "count reaches 10" / "at least 10 persons" (fixture:39, :78); "token age exceeds one day" with `retention_h` 24 (fixture:87, :810). The scenario asks us to "test the adjacent boundary" (SCENARIO.md:40, 49, 80, 89, 111) without giving values.
+- Options considered: A) literal wording; B) treat every rule as inclusive.
+- Decision: A.
+  - Low stock means `weight < 500` (500 g is not low).
+  - Full means `count >= 10` (9 is not full).
+  - Erase means `age > 24 h` (exactly 24 h is kept).
+  - The adjacent tests are 500 g, 9 persons and 24 h.
+- Justification: every boundary quotes the spec's own words, so nothing is invented and each rule can be defended by citing its line.
+- Trade-off accepted: the three rules mix strict and inclusive comparisons. Their tests make this explicit.
+- Verified by: X03/X07 (450 g → on) plus 500 g → off; X04/X08 (10 → full) plus 9 → not full; X09 (25 h → erased) plus 24 h → kept.
+
+## D-013: The token is suppressed at the device AND at the ingestion boundary
+- Status: Accepted · Owner: W1 (device), W2 (ingestion) · Date: 2026-12-11
+- Context: with `collection_allowed` false, the token must be "absent from raw, SQL and public logs" (fixture:169; X05 fixture:713-733). Fixtures are injected through a CLI or HTTP (fixture:894), which bypasses the device. Today the raw envelope is stored whole (ingestion/database.py:30).
+- Options considered: A) device and ingestion; B) device only; C) ingestion only.
+- Decision: A. The device stops emitting tokens once the shutter is closed. Ingestion removes `feature_token` before any write or log whenever `collection_allowed` is false.
+- Justification: B fails X05, because the injected payload reaches ingestion directly. C passes the tests, but the camera would keep "collecting" after the shutter closes, which contradicts C01 ("subsequent synthetic facial token is not collected", fixture:101). Two layers is defence in depth.
+- Trade-off accepted: the suppression logic exists in two places, and both need tests.
+- Verified by: X01/X05 show no token in raw, SQL, or ingestion/gateway logs; C01 shows no further token after close.
+
+## D-013b: Allowed tokens live only in a dedicated table with 24 h expiry
+- Status: Accepted · Owner: W3 · Date: 2026-12-11
+- Context: C09 expects a 25-hour-old token to be "erased under 24-hour retention rule" (fixture:237; X09 fixture:800-820). The raw store, SQL and logs must stay token-free. SCENARIO.md:5 asks us to explain short retention, erasure and PDPA rights.
+- Options considered: A) a separate token table plus a retention job; B) never store tokens; C) store tokens in raw/SQL and delete them later.
+- Decision: A. Tokens are stored only in a token table with their age or expiry. A retention job deletes tokens older than 24 h. Raw and telemetry rows record only that a token was received, never the token itself.
+- Justification: data minimisation and storage limitation, which PDPA expects. Erasure is a single, demonstrable DELETE. B leaves nothing to erase, so C09 cannot be shown happening. C would put tokens in the raw store, contradicting "token absent from raw".
+- Trade-off accepted: one more table and a periodic job to maintain.
+- Verified by: X09 (age 25 h → erased) and the 24 h boundary (kept); a raw/SQL search shows no token values.
+
+## D-014: S07 commands require the "operator" scope
+- Status: Accepted · Owner: W4 (backend), W2 review · Date: 2026-12-11
+- Context: only `/api/v1/personal-records` is protected today (personal_access_routes.py:16, 25-26). The actuator command endpoint is open (actuator_routes.py:8-9). RUBRIC.md:27 says "role enforcement and privacy claims are observable", and STUDENT-GUIDE.md:7 says "enforce access at the backend". The scenario speaks of an "authorised operator" (SCENARIO.md:123-124).
+- Options considered: A) reuse the bearer-token and scope mechanism with an `operator` scope; B) leave commands open; C) a new auth system (JWT and login).
+- Decision: A. S07 command endpoints return 401 without a token and 403 without the operator scope.
+- Justification: the smallest change that makes role enforcement observable, reusing tested code. B fails the rubric. C is too much work for a rushed timeline and introduces more credential handling.
+- Trade-off accepted: the public MQTT broker is anonymous (public-mosquitto.conf:4; compose.external.yaml). Anyone who knows the topic could publish a command; the unpredictable `run_id` is the only network-level barrier. This is documented as a limitation, with a fix proposed (an authenticated broker or TLS).
+- Verified by: API tests for 401, 403 and 202 on the operator path; C22 runs with an operator token.
+
+## D-014b: Secrets are generated at first start, never committed
+- Status: Accepted · Owner: W5/6 (compose), W2/W4 (code) · Date: 2026-12-11
+- Context: the baseline commits the DB password `telemetry` (compose.yaml:81, 97, 109), default DB URLs (backend-api/app/data/*_repository.py) and demo tokens (frontend-web/scripts/personal-access.js:4-12; database/personal_access.sql:30-34). RUBRIC.md:15: "Submitted credentials … trigger Fail". The team may modify these.
+- Options considered: A) auto-generate at startup; B) a `.env` file made by a documented command; C) keep fixed values with a label.
+- Decision: A. A small init step in compose writes a random DB password and operator token to a Docker volume on first start. Postgres reads its password via `POSTGRES_PASSWORD_FILE`, and the backend and ingestion read the password from the file. README documents one command to print the operator token. Postgres stays unpublished to the host (compose.yaml has no `ports` for it).
+- Justification: there is no credential literal in git, and the examiner still starts everything with one command. B adds a manual step that CI and the examiner could miss, and then the stack doesn't start. C keeps literal passwords despite the Fail rule.
+- Trade-off accepted: a little more compose and code complexity. The secrets persist until the volume is removed, and reset docs must say so.
+- Verified by: `git grep` finds no password or token literal; a clean start works twice in a row; the operator token printed by the documented command authorises C22.
+
+## D-015: No replay command; the F-02 failed event is recorded as missed
+- Status: Accepted · Owner: W2 · Date: 2026-12-11
+- Context: fixture:844 says "classify it as missed unless the documented explicit retry/replay is invoked … No automatic replay is assumed". X24 expects `missed_then_fresh_recovered` (fixture:603, :612).
+- Options considered: A) no replay; B) an explicit replay CLI (raw → SQL).
+- Decision: A.
+- Justification: the fixture's expected outcome is "missed", so A is the specified behaviour. B adds W2 work and would change the evidence to "recovered".
+- Trade-off accepted: data loss for the failed ID, documented as a limitation, with replay proposed as an improvement.
+- Verified by: C24/X24 evidence shows the failed ID as missed and the fresh ID recovered.
+
+## D-016: Docker images on Python 3.14; CI and local checks stay on 3.12
+- Status: Accepted · Owner: W5/6 · Date: 2026-12-11
+- Context: the root Dockerfile uses `python:3.14.7-slim-trixie`, while backend-api/Dockerfile:1 and ingestion/Dockerfile:1 use `python:3.12-slim`. CI uses 3.12 (.github/workflows/check-project.yml:20), and README.md:9 says the supplied checks use Python 3.12. `psycopg-binary==3.2.9` has no cp314 wheels; 3.2.10 is the first 3.2.x release with them (checked on PyPI, 2026-12-11).
+- Options considered: A) images on 3.14, CI on 3.12; B) everything on 3.14, including the CI workflows.
+- Decision: A. Every Dockerfile moves to 3.14, and backend-api/requirements.txt pins `psycopg[binary]>=3.2.10`. CI and local checks stay on 3.12, and all code must remain 3.12-compatible.
+- Justification: one runtime version across the containers, while CI still matches the evaluator's 3.12 checks, so 3.13+-only syntax is caught before submission. Workflow edits earn zero points (RUBRIC.md).
+- Trade-off accepted: two versions to explain: 3.14 at runtime, 3.12 for the checks.
+- Verified by: all images build; CI passes on 3.12.
+
+## D-017: Command and state correlation stays in memory (baseline mechanism)
+- Status: Accepted · Owner: W1 (device state), W4 (backend/dashboard) · Date: 2026-12-11
+- Context: X22 expects no raw or SQL row for a command (fixture:555-556). The state report must carry "source command event_id and simulated effect" (fixture:900). The backend already matches commands to states in memory by `command_id` (backend-api/app/services/actuator_service.py:19-21, 98-100).
+- Options considered: A) reuse the in-memory matching; B) persist commands and states in SQL.
+- Decision: A. The backend publishes the command with a command event ID, SHOP-01 replies on the state topic quoting it, and the backend matches the two. The dashboard and the observer both show the pair.
+- Justification: the smallest change, already tested, and consistent with X22's "no raw/SQL row".
+- Trade-off accepted: a backend restart forgets pending commands. This is documented as a limitation.
+- Verified by: C22/X22 shows the state report referencing the command ID, as seen by the observer and the dashboard.
+
+## D-018: One Python CLI for fixture injection and run-scoped reset
+- Status: Accepted · Owner: W5/6 (with W2) · Date: 2026-12-11
+- Context: the spec requires a documented "CLI command or local HTTP POST" that preserves `event_id` and `device_id` (fixture:894), and a "CLI or local endpoint to reset only scoped synthetic run" (fixture:901). Every workstream needs both.
+- Options considered: A) a CLI run inside a container; B) local HTTP endpoints on the backend.
+- Decision: A, for example `docker compose exec backend python -m s07 inject X20 --run-id <id>` and `... reset --run-id <id>`. Inject publishes the fixture unchanged (or with a fresh `event_id` when asked) to the spec telemetry topic, bypassing the gateway as the CI probe does. Reset deletes only that `run_id`'s rows from the raw, telemetry, token and trace tables. The exact module name and location are settled in the contract PR.
+- Justification: no new powerful HTTP endpoints to secure, it is easy to script for evidence, and the reset is scoped by `run_id` (D-008) as the spec requires ("never global").
+- Trade-off accepted: the dashboard cannot trigger injection or reset; the CLI is documented in the README.
+- Verified by: inject → reset → inject of the same case gives the same result twice; other runs' rows are untouched.
+
+## Left to workstream owners
+
+Number ranges, so parallel PRs never collide: W1 D-100–199, W2 D-200–299, W3 D-300–399, W4 D-400–499, W5/6 D-500–599. D-001–099 are reserved for team and Phase 0 decisions.
+
+- W2: how the F-02 single SQL write failure for a fixed event ID is injected.
+- W4: how the F-04 SQL read outage is triggered, and the safe 503 response.
+- W4: the 390 px dashboard layout.
+- W5/6: the written comparison with the non-identifying count/selection alternative (group-answer, responsible data handling).
