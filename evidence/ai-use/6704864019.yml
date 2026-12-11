@@ -1,0 +1,43 @@
+student_id: '6704864019'
+entries:
+- id: AI-C02
+  date_utc: '2026-12-11T14:45:38Z'
+  task_ref: 'US-03 / C02 / issue #2 / w2/c02-product-code'
+  tool: Codex desktop
+  purpose: Implement Timila-approved X02 product ingestion and independent raw/typed
+    commits
+  prompt_excerpt: Create the branch and implement C02, run available checks, explain
+    changes; do not push or open a PR.
+  response_excerpt: Preserve fixture identities and P-01 as a string; commit sanitized
+    raw before typed persistence; trace duplicates without replay.
+  decision: adapted
+  reason: 'Timila approved the C02 plan. Implementation follows Earn''s issue #3 schema
+    agreement. This entry and the final code await Timila review.'
+  output_used: Local C02 code, tests, D-201 and README instructions; no commit, push
+    or PR.
+  verification_method: Python 3.12 compilation, fixture-backed broker/ingestion and
+    shutdown tests, transaction mocks, real isolated Postgres tests including concurrent
+    duplicates; full native Python 3.12 suite; frontend tests; tools/project.py check;
+    git diff --check.
+  verification_result: 'Python 3.12 targeted checks: 14 broker/ingestion, 9 database
+    (5 real Postgres) and 3 shutdown tests passed. Full Python 3.12 suite: 131 run,
+    3 pre-existing demo-roster submission failures, 9 skips, no errors. Frontend:
+    10 passed. Compilation passed. Project check stops at missing evidence/group-answer.yml.
+    Real X02 storage held one raw and one typed row; typed value P-01/code/accepted
+    with original IDs/time. Typed constraint failure preserved raw; concurrent delivery
+    inserted once.'
+  evidence_refs:
+  - fixtures/scenario-cases.yml
+  - ingestion/event_transformer.py
+  - ingestion/database.py
+  - ingestion/worker.py
+  - database/init.sql
+  - tests/test_broker_pipeline.py
+  - tests/test_ingestion_database.py
+  - DECISIONS.md
+  - README.md
+  limitations: No independent live MQTT observation, dashboard/control verification
+    or full X24 one-shot fault demonstration. Numeric ingestion, token retention,
+    secret-file integration, CLI/reset, legacy API/probe updates and existing-volume
+    migration remain follow-ups. Local Python 3.12 dependencies were prepared via
+    Docker wheel downloads after host PyPI DNS failed.

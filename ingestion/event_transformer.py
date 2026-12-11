@@ -1,48 +1,57 @@
-import math
+import re
 from datetime import datetime, timezone
-from decimal import Decimal
-from uuid import UUID
 
 from telemetry_event import TelemetryEvent
 
 
+SAFE_ID = re.compile(r"[A-Za-z0-9-]{1,64}", re.ASCII)
+# Preserve fixture context, but never persist arbitrary extra fields/tokens.
+PRODUCT_FIELDS = frozenset({"event_id", "run_id", "device_id", "timestamp",
+                            "sensor_type", "sensor_field", "value", "unit",
+                            "command", "collection_allowed", "role"})
+
+
+def safe_id(value):
+    return isinstance(value, str) and SAFE_ID.fullmatch(value) is not None
+
+
 class EventTransformer:
-    """Validate Gateway envelopes and convert them into telemetry entities."""
+    """C02 product telemetry; other sensor paths belong to their case PRs."""
+
+    def timestamp(self, value):
+        try:
+            if type(value) is int and value >= 0:
+                return datetime.fromtimestamp(value, timezone.utc)
+            if isinstance(value, str) and "T" in value:
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                if parsed.tzinfo is not None and parsed.utcoffset().total_seconds() == 0:
+                    return parsed.astimezone(timezone.utc)
+        except (ValueError, OverflowError, OSError):
+            pass
+        raise ValueError("timestamp requires ISO-8601 UTC or a non-negative Unix integer")
 
     def validate(self, raw):
-        """Reject malformed identities, timestamps, metrics, and value types."""
-        if not isinstance(raw, dict) or raw.get("type") != "telemetry":
-            raise ValueError("Expected a telemetry envelope")
-        try:
-            if not isinstance(raw["event_id"], str):
-                raise ValueError("event_id must be a UUID string")
-            UUID(raw["event_id"])
-            if "trace_id" in raw:
-                UUID(str(raw["trace_id"]))
-            device, metric, value, timestamp = (raw[k] for k in ("device_id", "metric", "value", "timestamp"))
-            if not isinstance(device, str) or not device.strip():
-                raise ValueError("device_id must be a non-empty string")
-            if type(timestamp) is not int or timestamp < 0:
-                raise ValueError("timestamp must be a non-negative Unix timestamp")
-            datetime.fromtimestamp(timestamp, timezone.utc)
-            if metric in ("temperature", "pm25"):
-                if type(value) not in (int, float) or not math.isfinite(value):
-                    raise ValueError("numeric metric requires a finite number")
-            elif metric in ("smoke", "leak"):
-                if type(value) is not bool:
-                    raise ValueError("Boolean metric requires a Boolean value")
-            else:
-                raise ValueError("Unknown metric")
-            if raw.get("unit") is not None and not isinstance(raw["unit"], str):
-                raise ValueError("unit must be a string or null")
-        except (KeyError, TypeError, OverflowError, OSError) as exc:
-            raise ValueError("Invalid telemetry envelope") from exc
+        """Validate before raw acceptance; errors never echo payload values."""
+        if not isinstance(raw, dict):
+            raise ValueError("Expected a telemetry object")
+        for field in ("event_id", "run_id", "device_id"):
+            if not safe_id(raw.get(field)):
+                raise ValueError(f"{field} requires 1-64 letters, digits or dashes")
+        self.timestamp(raw.get("timestamp"))
+        if raw.get("sensor_field") != "product_code":
+            raise ValueError("sensor_field is not supported by the C02 product path")
+        if not isinstance(raw.get("value"), str) or not raw["value"].strip():
+            raise ValueError("product_code requires a non-empty string")
+        if not isinstance(raw.get("unit"), str) or not raw["unit"].strip():
+            raise ValueError("unit requires a non-empty string")
+        if "collection_allowed" in raw and type(raw["collection_allowed"]) is not bool:
+            raise ValueError("collection_allowed requires a Boolean")
 
     def transform(self, raw):
-        """Convert a validated envelope without changing its original data."""
-        metric, value = raw["metric"], raw["value"]
-        return TelemetryEvent(event_id=UUID(raw["event_id"]), device_id=raw["device_id"],
-                              metric=metric, observed_at=datetime.fromtimestamp(raw["timestamp"], timezone.utc),
-                              numeric_value=Decimal(str(value)) if metric in ("temperature", "pm25") else None,
-                              boolean_value=value if metric in ("smoke", "leak") else None,
-                              unit=raw.get("unit"), raw_event=raw)
+        self.validate(raw)
+        sanitized = {key: value for key, value in raw.items() if key in PRODUCT_FIELDS}
+        return TelemetryEvent(event_id=raw["event_id"], run_id=raw["run_id"],
+                              device_id=raw["device_id"], sensor_field="product_code",
+                              observed_at=self.timestamp(raw["timestamp"]),
+                              numeric_value=None, string_value=raw["value"],
+                              unit=raw["unit"], status="accepted", raw_event=sanitized)

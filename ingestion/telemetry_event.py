@@ -2,19 +2,21 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
-from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
 class TelemetryEvent:
-    """A transformed sensor reading, independent of its ingestion trace."""
+    """A typed S07 reading and its sanitized raw payload."""
 
-    event_id: UUID
+    event_id: str
+    run_id: str
     device_id: str
-    metric: str
+    sensor_field: str
     observed_at: datetime
     numeric_value: Decimal | None
-    boolean_value: bool | None
-    unit: str | None
+    string_value: str | None
+    unit: str
+    status: str
     raw_event: dict[str, Any]
-    received_at: datetime | None = None
+    low_stock: bool | None = None
+    full: bool | None = None

@@ -1,78 +1,72 @@
+-- S07 initializer for NEW databases; existing volumes need a migration.
+-- No existing database or volume is dropped by this file.
 CREATE TABLE ingestion_trace_events (
     trace_event_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    trace_id       UUID NOT NULL,
-    event_id       UUID,
-    stage          TEXT NOT NULL
-                   CHECK (stage IN (
-                       'mqtt_received',
-                       'message_validated',
-                       'message_rejected',
-                       'queue_enqueued',
-                       'queue_enqueue_failed',
-                       'transform_started',
-                       'transform_succeeded',
-                       'transform_failed',
-                       'database_write_started',
-                       'database_inserted',
-                       'database_duplicate',
-                       'database_write_failed'
-                   )),
-    outcome        TEXT NOT NULL
-                   CHECK (outcome IN (
-                       'started',
-                       'succeeded',
-                       'rejected',
-                       'duplicate',
-                       'failed'
-                   )),
-    occurred_at    TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-    device_id      TEXT,
-    worker_name    TEXT,
-    duration_ms    BIGINT CHECK (duration_ms IS NULL OR duration_ms >= 0),
-    error_type     TEXT,
-    error_message  TEXT,
-    details        JSONB NOT NULL DEFAULT '{}'::jsonb
+    trace_id UUID NOT NULL,
+    event_id VARCHAR(64),
+    run_id TEXT,
+    stage TEXT NOT NULL CHECK (stage IN (
+        'mqtt_received','message_validated','message_rejected',
+        'queue_enqueued','queue_enqueue_failed','transform_started',
+        'transform_succeeded','transform_failed','raw_inserted','raw_duplicate',
+        'raw_write_failed','database_write_started','database_inserted',
+        'database_duplicate','database_write_failed')),
+    outcome TEXT NOT NULL CHECK (outcome IN ('started','succeeded','rejected','duplicate','failed')),
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    device_id TEXT,
+    worker_name TEXT,
+    duration_ms BIGINT CHECK (duration_ms IS NULL OR duration_ms >= 0),
+    error_type TEXT,
+    error_message TEXT,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb
 );
+CREATE INDEX ix_ingestion_trace_event_time ON ingestion_trace_events (event_id, occurred_at);
+CREATE INDEX ix_ingestion_trace_id_time ON ingestion_trace_events (trace_id, occurred_at);
+CREATE INDEX ix_ingestion_trace_run ON ingestion_trace_events (run_id);
 
-CREATE INDEX ix_ingestion_trace_event_time
-    ON ingestion_trace_events (event_id, occurred_at);
-
-CREATE INDEX ix_ingestion_trace_id_time
-    ON ingestion_trace_events (trace_id, occurred_at);
-
+CREATE TABLE raw_events (
+    event_id VARCHAR(64) PRIMARY KEY CHECK (event_id ~ '^[A-Za-z0-9-]{1,64}$'),
+    run_id TEXT NOT NULL CHECK (run_id ~ '^[A-Za-z0-9-]{1,64}$'),
+    device_id TEXT NOT NULL CHECK (device_id ~ '^[A-Za-z0-9-]{1,64}$'),
+    observed_at TIMESTAMPTZ NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    payload JSONB NOT NULL CHECK (jsonb_typeof(payload) = 'object')
+);
+CREATE INDEX ix_raw_run ON raw_events (run_id);
 
 CREATE TABLE telemetry_events (
-    event_id      UUID PRIMARY KEY,
-    device_id     TEXT NOT NULL,
-    metric        TEXT NOT NULL
-                  CHECK (metric IN ('temperature', 'pm25', 'smoke', 'leak')),
-    observed_at   TIMESTAMPTZ NOT NULL,
-    received_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    event_id VARCHAR(64) PRIMARY KEY REFERENCES raw_events(event_id),
+    run_id TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    sensor_field TEXT NOT NULL CHECK (sensor_field IN ('product_code','shelf_weight','customer_count')),
+    observed_at TIMESTAMPTZ NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     numeric_value NUMERIC,
-    boolean_value BOOLEAN,
-    unit          TEXT,
-    raw_event     JSONB NOT NULL,
-
+    string_value TEXT,
+    unit TEXT NOT NULL,
+    status TEXT NOT NULL,
+    low_stock BOOLEAN,
+    "full" BOOLEAN,
     CHECK (
-        (
-            metric IN ('temperature', 'pm25')
-            AND numeric_value IS NOT NULL
-            AND boolean_value IS NULL
-        )
+        (sensor_field = 'product_code' AND string_value IS NOT NULL AND length(btrim(string_value)) > 0
+         AND numeric_value IS NULL AND status = 'accepted' AND low_stock IS NULL AND "full" IS NULL)
         OR
-        (
-            metric IN ('smoke', 'leak')
-            AND numeric_value IS NULL
-            AND boolean_value IS NOT NULL
-        )
+        (sensor_field = 'shelf_weight' AND numeric_value IS NOT NULL AND string_value IS NULL
+         AND numeric_value NOT IN ('NaN'::numeric,'Infinity'::numeric,'-Infinity'::numeric)
+         AND low_stock IS NOT NULL AND low_stock = (numeric_value < 500) AND "full" IS NULL
+         AND status = CASE WHEN low_stock THEN 'low_stock' ELSE 'normal' END)
+        OR
+        (sensor_field = 'customer_count' AND numeric_value IS NOT NULL AND string_value IS NULL
+         AND numeric_value NOT IN ('NaN'::numeric,'Infinity'::numeric,'-Infinity'::numeric)
+         AND "full" IS NOT NULL AND "full" = (numeric_value >= 10) AND low_stock IS NULL
+         AND status = CASE WHEN "full" THEN '"full"' ELSE 'normal' END)
     )
 );
-
-CREATE INDEX ix_telemetry_device_metric_time
-    ON telemetry_events (device_id, metric, observed_at DESC);
+CREATE INDEX ix_telemetry_run ON telemetry_events (run_id);
+CREATE INDEX ix_telemetry_device_field_time
+    ON telemetry_events (run_id, device_id, sensor_field, observed_at DESC);
 
 CREATE TABLE IF NOT EXISTS device_registrations (
     device_id TEXT PRIMARY KEY,
     registered_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-

@@ -238,3 +238,17 @@ Number ranges, so parallel PRs never collide: W1 D-100–199, W2 D-200–299, W3
 - W4: how the F-04 SQL read outage is triggered, and the safe 503 response.
 - W4: the 390 px dashboard layout.
 - W5/6: the written comparison with the non-identifying count/selection alternative (group-answer, responsible data handling).
+
+## D-201: C02 uses committed raw acceptance and a string-valued typed row
+- Status: Accepted (W2/W3 schema agreement; implementation in this branch)
+- Owner: W2 / Timila; W3 / Earn reviewed the interface. Date: 2026-12-11. PR: pending; issue: #2.
+- Context: X02 carries product_code "P-01", a safe string event ID and UTC ISO timestamp. D-008/D-009 require fixture-compatible identities and separate raw/typed stores.
+- Agreement: Earn confirmed column names/types, statuses, independent commits and no replay in https://github.com/kallsu/group-09-final-exam-scenario-07/issues/3#issuecomment-7623055588.
+- Options considered: A) one raw/typed row; B) separate tables in one transaction; C) separate committed raw and typed transactions.
+- Decision: C. A raw primary-key insert claims a source event ID. Only the delivery that inserts it attempts the typed write. Product codes use string_value and status accepted; numeric_value, low_stock and full are NULL. The SQL column "full" is quoted because FULL is reserved. Source event IDs are VARCHAR(64); delivery trace IDs remain UUIDs. Every accepted row carries run_id.
+- Justification: A and B cannot preserve raw when the typed transaction rolls back. Database uniqueness also serializes concurrent duplicate claims. All writes bind payload values as SQL parameters.
+- Implementation details: run/device IDs use the same 1-64 letter/digit/dash alphabet as safe source IDs so they fit MQTT path segments. Input spellings are preserved. Timestamps normalize to UTC. Raw product payloads retain fixture fields through an allowlist and exclude feature_token/arbitrary extra fields. The original input is not mutated.
+- Trade-off accepted: a crash after raw commits can leave a missed typed row. Duplicate redelivery does not replay it (D-015). Event IDs are globally unique: cross-run/device collisions fail instead of being treated as that run's duplicate.
+- Scope: C02 implements product_code only. The schema reserves numeric fields and enforces agreed rule consistency, but W3 owns rule computation. D-200 numeric validation is implemented with C21; token-only handling/retention and CLI/reset remain follow-ups. No allowed token is stored by this C02 path.
+- Integration limitation: this is a new-database initializer, not a migration. Legacy gateway messages, API metric/boolean_value/raw_event queries and the CI runtime probe require their owners' updates. Compose must provide PUBLIC_MQTT_RUN_ID; the subscriber will not silently choose a public run.
+- Verified by: tests/test_broker_pipeline.py ProductIngestionTests and tests/test_ingestion_database.py; actual results recorded in the AI-use entry/PR draft, not assumed here.
