@@ -6,9 +6,21 @@ x-common: &common
   restart: unless-stopped
 
 services:
+  secrets-init:
+    # One-shot: generates the DB password, operator token and run ID into a
+    # private volume on first start (D-014b, D-501). Nothing is committed.
+    image: postgres:18.6
+    restart: "no"
+    entrypoint: ["sh", "-c", "tr -d '\\r' < /s07/secrets-init.sh | sh"]
+    volumes:
+      - s07_secrets:/run/s07-secrets
+      - ./tools/s07/secrets-init.sh:/s07/secrets-init.sh:ro
   gateway:
     <<: *common
+    entrypoint: ["sh", "-c", ". /run/s07-secrets/env.sh && exec \"$$@\"", "s07-env"]
     command: ["sh", "/app/gateway-entrypoint.sh"]
+    volumes:
+      - s07_secrets:/run/s07-secrets:ro
     environment:
       PRIVATE_MQTT_HOST: localhost
       PRIVATE_MQTT_PORT: "1883"
@@ -78,11 +90,15 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: telemetry
-      POSTGRES_PASSWORD: telemetry
+      POSTGRES_PASSWORD_FILE: /run/s07-secrets/db_password
       POSTGRES_DB: telemetry
     volumes:
       - postgres_data:/var/lib/postgresql
+      - s07_secrets:/run/s07-secrets:ro
       - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U telemetry -d telemetry"]
       interval: 5s
@@ -91,10 +107,13 @@ services:
   ingestion:
     build: ./ingestion
     restart: unless-stopped
+    entrypoint: ["sh", "-c", ". /run/s07-secrets/env.sh && exec \"$$@\"", "s07-env"]
+    command: ["python", "-u", "main.py"]
     environment:
       MQTT_HOST: public-broker
       MQTT_PORT: "1883"
-      DATABASE_URL: postgresql://telemetry:telemetry@postgres:5432/telemetry
+    volumes:
+      - s07_secrets:/run/s07-secrets:ro
     depends_on:
       public-broker:
         condition: service_healthy
@@ -105,10 +124,13 @@ services:
       context: .
       dockerfile: backend-api/Dockerfile
     restart: unless-stopped
+    entrypoint: ["sh", "-c", ". /run/s07-secrets/env.sh && exec \"$$@\"", "s07-env"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     environment:
-      DATABASE_URL: postgresql://telemetry:telemetry@postgres:5432/telemetry
       PUBLIC_MQTT_HOST: public-broker
       PUBLIC_MQTT_PORT: "1883"
+    volumes:
+      - s07_secrets:/run/s07-secrets:ro
     ports:
       - "127.0.0.1:${LESSON11_API_PORT:-18000}:8000"
     depends_on:
@@ -131,3 +153,4 @@ services:
         condition: service_healthy
 volumes:
   postgres_data:
+  s07_secrets:

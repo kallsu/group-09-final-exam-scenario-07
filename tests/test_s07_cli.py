@@ -1,0 +1,152 @@
+"""T05: s07 CLI injection and run-scoped reset (D-018, D-502). No broker or database needed."""
+import io
+import os
+import sys
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from s07 import cli  # noqa: E402
+
+RUN = "s07-0123456789abcdef"
+
+
+class FixtureResolutionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scenario = cli.load_scenario()
+
+    def test_case_and_fixture_ids_resolve_in_any_spelling(self):
+        for ref in ("C20", "c20", "S07-C20", "X20", "s07-x20"):
+            self.assertEqual([f["id"] for f in cli.resolve_fixtures(ref, self.scenario)], ["S07-X20"], ref)
+
+    def test_unknown_reference_is_a_clean_error(self):
+        with self.assertRaises(cli.CliError):
+            cli.resolve_fixtures("C99", self.scenario)
+
+
+class BuildMessageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scenario = cli.load_scenario()
+
+    def fixture(self, ref):
+        return cli.resolve_fixtures(ref, self.scenario)[0]
+
+    def test_topic_follows_the_spec_namespace(self):
+        topic, _ = cli.build_message(self.fixture("X20"), RUN)
+        self.assertEqual(topic, f"128-354/s07/{RUN}/telemetry/SHOP-01")
+
+    def test_event_and_device_ids_preserved_run_id_set_to_live_run(self):
+        fixture = self.fixture("X20")
+        _, payload = cli.build_message(fixture, RUN)
+        self.assertEqual(payload["event_id"], "s07-trace-01")
+        self.assertEqual(payload["device_id"], "SHOP-01")
+        self.assertEqual(payload["run_id"], RUN)
+        self.assertEqual(fixture["payload"]["run_id"], "synthetic-run-01", "fixture must not be mutated")
+        for key in fixture["payload"]:
+            if key != "run_id":
+                self.assertEqual(payload[key], fixture["payload"][key], key)
+
+    def test_fresh_event_id_keeps_prefix_and_stays_safe(self):
+        _, a = cli.build_message(self.fixture("X20"), RUN, fresh_event_id=True)
+        _, b = cli.build_message(self.fixture("X20"), RUN, fresh_event_id=True)
+        self.assertTrue(a["event_id"].startswith("s07-trace-01-"))
+        self.assertNotEqual(a["event_id"], b["event_id"])
+        self.assertRegex(a["event_id"], cli.SAFE_ID)
+
+    def test_invalid_and_recovery_fixtures_are_injectable(self):
+        for ref in ("X21", "X23", "X24", "X25", "X26"):
+            topic, _ = cli.build_message(self.fixture(ref), RUN)
+            self.assertIn("/telemetry/", topic, ref)
+
+    def test_commands_must_use_the_operator_api(self):
+        with self.assertRaisesRegex(cli.CliError, "operator API"):
+            cli.build_message(self.fixture("X22"), RUN)
+
+    def test_stopwatch_fixtures_are_not_mqtt_messages(self):
+        with self.assertRaises(cli.CliError):
+            cli.build_message(self.fixture("X30"), RUN)
+
+    def test_unsafe_run_id_rejected(self):
+        for bad in ("", "a/b", "#", "x" * 65, "run id"):
+            with self.assertRaises(cli.CliError, msg=bad):
+                cli.build_message(self.fixture("X20"), bad)
+
+
+class ResetTests(unittest.TestCase):
+    def test_every_statement_is_scoped_to_the_run_by_parameter(self):
+        statements = cli.reset_statements(RUN)
+        self.assertEqual(len(statements), len(cli.RESET_TABLES))
+        for (query, params), table in zip(statements, cli.RESET_TABLES):
+            self.assertEqual(query, f"DELETE FROM {table} WHERE run_id = %s")
+            self.assertEqual(params, (RUN,))
+
+    def test_children_deleted_before_raw_events(self):
+        tables = list(cli.RESET_TABLES)
+        self.assertLess(tables.index("telemetry_events"), tables.index("raw_events"))
+
+    def test_reset_refuses_unsafe_or_missing_run_id(self):
+        for bad in ("", "%", "a' OR '1'='1", None):
+            with self.assertRaises(cli.CliError, msg=repr(bad)):
+                cli.reset_statements(bad)
+
+    def test_reset_runs_all_statements_and_reports_counts(self):
+        cursor = mock.MagicMock()
+        cursor.rowcount = 3
+        conn = mock.MagicMock()
+        conn.__enter__.return_value = conn
+        conn.cursor.return_value.__enter__.return_value = cursor
+        result = cli.reset(RUN, lambda: conn)
+        self.assertEqual(result, {t: 3 for t in cli.RESET_TABLES})
+        executed = [c.args for c in cursor.execute.call_args_list]
+        self.assertEqual(executed, cli.reset_statements(RUN))
+
+
+class RunIdTests(unittest.TestCase):
+    def test_env_run_id_wins(self):
+        with mock.patch.dict(os.environ, {"PUBLIC_MQTT_RUN_ID": RUN}):
+            self.assertEqual(cli.live_run_id(), RUN)
+
+    def test_missing_run_id_is_a_clean_error(self):
+        env = {k: v for k, v in os.environ.items() if k != "PUBLIC_MQTT_RUN_ID"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(cli, "SECRETS_DIR", ROOT / "does-not-exist"):
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                self.assertEqual(cli.main(["run-id"]), 2)
+            self.assertIn("no run ID", stderr.getvalue())
+            self.assertNotIn("Traceback", stderr.getvalue())
+
+
+class SecretEnvTests(unittest.TestCase):
+    def test_reads_exported_value_from_env_sh(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "env.sh").write_text(
+                'export DATABASE_URL="postgresql://u:p@postgres:5432/db"\n'
+                'export PUBLIC_MQTT_RUN_ID="${PUBLIC_MQTT_RUN_ID:-s07-x}"\n', encoding="utf-8")
+            with mock.patch.object(cli, "SECRETS_DIR", Path(tmp)):
+                self.assertEqual(cli.secret_env("DATABASE_URL"), "postgresql://u:p@postgres:5432/db")
+                self.assertIsNone(cli.secret_env("MISSING"))
+
+    def test_missing_env_sh_returns_none(self):
+        with mock.patch.object(cli, "SECRETS_DIR", ROOT / "does-not-exist"):
+            self.assertIsNone(cli.secret_env("DATABASE_URL"))
+
+
+class ComposeSecretsTests(unittest.TestCase):
+    """D-014b: no database password literal in the committed compose file."""
+
+    def test_compose_has_no_database_password_literal(self):
+        text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        self.assertNotIn("POSTGRES_PASSWORD:", text)
+        self.assertNotRegex(text, r"postgresql://[^@\s]+:[^@\s]+@")
+        self.assertIn("POSTGRES_PASSWORD_FILE: /run/s07-secrets/db_password", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
