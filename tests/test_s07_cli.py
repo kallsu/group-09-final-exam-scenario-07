@@ -173,6 +173,44 @@ class FixtureAdapterTests(unittest.TestCase):
                 cli.to_envelope({**payload, **change})
 
 
+class BoundaryValueTests(unittest.TestCase):
+    """`inject --value` sends the value next to a rule's limit (D-506)."""
+
+    def setUp(self):
+        self.scenario = cli.load_scenario()
+
+    def message(self, ref, value):
+        fixture, = cli.resolve_fixtures(ref, self.scenario)
+        return cli.build_message(cli.with_value(fixture, value), RUN)[1]
+
+    def test_value_replaces_the_reading_and_marks_the_event_id(self):
+        for ref, value, event_id, field in (("X07", 500, "s07-rule-07-500", "shelf_weight"),
+                                            ("X08", 9, "s07-rule-08-9", "customer_count"),
+                                            ("X03", 800, "s07-event-03-800", "shelf_weight")):
+            with self.subTest(ref=ref):
+                payload = self.message(ref, value)
+                self.assertEqual((payload["event_id"], payload["sensor_field"], payload["value"]),
+                                 (event_id, field, value))
+
+    def test_token_fixture_takes_the_age_in_hours(self):
+        payload = self.message("X09", 23)
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(payload["timestamp"])
+        self.assertLess(abs(age - timedelta(hours=23)), timedelta(seconds=2))
+        self.assertEqual((payload["event_id"], payload["value"]), ("s07-rule-09-23", "synthetic-token-A"))
+
+    def test_fixture_is_not_changed(self):
+        fixture, = cli.resolve_fixtures("X07", self.scenario)
+        before = dict(fixture["payload"])
+        cli.with_value(fixture, 500)
+        self.assertEqual(fixture["payload"], before)
+
+    def test_fixtures_without_a_number_and_negative_values_are_refused(self):
+        for ref, value in (("X02", 1), ("X05", 1), ("X21", 1), ("X22", 1), ("X24", 1), ("X07", -1)):
+            fixture, = cli.resolve_fixtures(ref, self.scenario)
+            with self.subTest(ref=ref), self.assertRaises(cli.CliError):
+                cli.with_value(fixture, value)
+
+
 class ResetTests(unittest.TestCase):
     def test_every_statement_is_scoped_to_the_run_by_parameter(self):
         statements = cli.reset_statements(RUN)
