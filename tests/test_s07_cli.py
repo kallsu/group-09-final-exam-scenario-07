@@ -143,7 +143,7 @@ class FixtureAdapterTests(unittest.TestCase):
         self.assertEqual(fixture["payload"], before)
 
     def test_standard_and_token_fixtures_are_not_converted(self):
-        for ref in ("X02", "X03", "X04", "X20", "X21", "X25", "X05", "X09"):
+        for ref in ("X01", "X02", "X03", "X04", "X20", "X21", "X25", "X05", "X09"):
             with self.subTest(ref=ref):
                 payload = self.fixture(ref)["payload"]
                 self.assertEqual(cli.to_envelope(payload), payload)
