@@ -50,7 +50,7 @@ PRs in the same wave can be developed in parallel. Merge them one at a time in t
 | 4 | 19 | Juji | BMK | Move the CI runtime probes, `group.yml` and stack tests from Lesson 11 to SHOP-01 | 07, 11 | `python tools/project.py runtime` passes locally | ✅ GitHub #29 |
 | 5 | 20 | Raymond | Juji | Dashboard controls and reported state for all four actuators (C01, C02, C03, C04, C22) | 13, 16, 17 | Operator sends each command from the phone view and sees the matching reported state; refused without a token | ✅ GitHub #35 |
 | 5 | 21 | Raymond | Juji | C26 / F-04: safe response when SQL cannot be read | 11, 16 | API returns 503 with no internal details, dashboard shows a safe message, and the same event is readable after restart | ✅ GitHub #36 |
-| 5 | 22 | Juji | Timila | README: clean start, inspection, commands, reset and F-01 to F-04 runbook; full C20 trace | 12, 14, 15, 18, 19, 20, 21 | Two clean starts in a row work from the README alone; C20 and F-01 to F-04 reproduced by someone other than the author | 🟡 draft GitHub #32; complete except the public-broker test |
+| 5 | 22 | Juji | Timila | README: clean start, inspection, commands, reset and F-01 to F-04 runbook; full C20 trace | 12, 14, 15, 18, 19, 20, 21 | Two clean starts in a row work from the README alone; C20 and F-01 to F-04 reproduced by someone other than the author | 🟡 draft GitHub #32; ready for the final review; public-broker test skipped while `test.mosquitto.org` is down |
 | 6 | 23 (push) | BMK | In 27 | Evidence: own AI-use and reflection files; F-01 in `debugging.yml`; US-02 and US-05 drafts | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
 | 6 | 24 (push) | Timila | In 27 | Evidence: own AI-use and reflection files; F-02; US-06 draft | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
 | 6 | 25 (push) | Earn | In 27 | Evidence: own AI-use and reflection files; F-03 (X25 live run); US-03 draft and C09 part of US-02 | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
@@ -60,9 +60,8 @@ PRs in the same wave can be developed in parallel. Merge them one at a time in t
 
 Notes on the order:
 
-- **Critical path:** 16 → 20 and 21 → 22 → evidence → 27. Everything left waits on 16, the phone dashboard (Raymond).
-- 08 is merged, so Raymond can build 17 after 11. 09 is merged, so Earn can start 15.
-- 22 of 24 planned PRs are merged. Open: GitHub #32 (22) and GitHub #37, a small extra fix outside the plan that closes issue #15.
+- **Critical path:** 22 → evidence (23 to 26) → 27. Everything left waits on 22, the README (GitHub #32).
+- 22 of 24 planned PRs are merged. Only GitHub #32 (22) is open. GitHub #37, an extra fix outside the plan, is merged too.
 - Steps 23 to 26 have no PRs and can run at the same time, once 22 is merged. Everyone pushes to the shared `evidence` branch (section 12), and 27 brings it into `main` as one PR. Draft the text while building the feature. Send story drafts to Juji, who assembles them in 27 (D-006).
 - "Check project" stays red on the missing `evidence/group-answer.yml` until 27. Until then CI never reaches our tests, so run the local checks in section 6 for every PR.
 
@@ -377,3 +376,5 @@ I am <name>, owner of <W#> in the plan above. My task now: planned PR or step <n
 | 2026-12-12 | GitHub #36 (21) approved by Juji and merged at 14:48 UTC; `main` at `b3c0af4`, the same code as tested: 213 run, 0 failures, 25 skipped. F-04 live at 390 px: safe 503, clear messages in the readings, event search and commands, and after the restart `s07-failure-04` is readable again. Old scripts no longer stay in the browser cache. All W1 to W4 code is merged; only 22 and the evidence are left. |
 | 2026-12-12 | GitHub #32 (22) at `7dae6a1`: the README now has the dashboard controls and the outage message. Timila confirmed the dashboard steps and the full build, but the first build stopped with `iot-lesson-11-simulator:local already exists`. Cause: four services saved the same image name in parallel. Now each has its own name. Five clean builds in a row passed, all README checks passed, the CI runtime step passes locally, and the suite gives 217 run, 0 failures, 2 skipped with a test database. Open: the public-broker test and the final review. |
 | 2026-12-12 | Juji opened GitHub #37 (extra, closes #15; reviewer Timila) at `b9453f5`: the gateway no longer logs the contents of invalid sensor messages, which could include a token. 214 run, 0 failures, 25 skipped. Live: X05 after `close shutter` is `suppressed`, leaves no raw, telemetry or token rows, and the token is in no service log. |
+| 2026-12-12 | GitHub #37 (extra) approved and merged by Timila at 15:40 UTC; `main` at `9facfc3`, the same code as tested. Issue #15 is closed, so no issues are open. |
+| 2026-12-12 | `test.mosquitto.org` is down; another group sees the same. Juji decided to skip the public-broker test for now, so it no longer blocks 22. README section 9 and the public-broker check from 18 are still untested. Try once more before the final submission, because staff also compare external MQTT results (RUBRIC.md, step 2). |
