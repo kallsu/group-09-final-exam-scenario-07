@@ -341,3 +341,12 @@ Number ranges, so parallel PRs never collide: W1 D-100–199, W2 D-200–299, W3
 - Trade-off accepted: `raw_events` stores the converted payload, not the fixture's own fields; `event_id` links it back to the fixture. The two limits are repeated in the CLI, so a change to D-012 must update them too.
 - Scope: X08 converts and passes validation, but is stored only once W3's customer-count rule exists.
 - Verified by: FixtureAdapterTests in tests/test_s07_cli.py; live `inject` results are recorded in the PR.
+
+## D-504: The independent observer is an s07 CLI command that hides token values
+- Status: Proposed · Owner: W5/6 / Juji · Date: 2026-12-12 · Planned PR: 18
+- Context: the spec asks for "a separate MQTT client subscribed to scoped telemetry, command and state topics; record event ID, topic, timestamp and payload" (fixture mqtt.observer_step). C05 requires the token to be absent from public logs, but X01, X05 and X09 carry one, and allowed SHOP-01 tokens travel on the same topic. A saved observation is evidence, so it would publish the token.
+- Options considered: A) an `observe` command in the s07 CLI; B) document `mosquitto_sub`; C) an always-running observer service.
+- Decision: A. `python -m s07 observe` connects as `s07-{run_id}-observer`, subscribes at QoS 1 to the three scoped topics, and writes one JSON line per message to stdout and its progress to stderr. It replaces the value of `feature_token`, and the `value` of any reading whose `sensor_field` is `feature_token`, at any depth. A payload that is not a JSON object is counted but not shown. `--event-id` also keeps state reports whose `command_event_id` matches. If it never connects, it fails with an error instead of reporting an empty observation.
+- Justification: B prints tokens and has no observation time or event-ID filter, and needs a tool on every laptop. C adds a service that is only needed while collecting evidence. A reuses the backend image, its run ID and its broker address, so the same command works locally and on test.mosquitto.org.
+- Trade-off accepted: it runs inside the backend container, so it is independent as an MQTT client, not as a machine. It records only what arrives while it is connected. Hiding covers the two token shapes in our fixtures; a token placed in another field would still show.
+- Verified by: tests/test_s07_observe.py; live runs on the local broker and test.mosquitto.org are recorded in the PR.

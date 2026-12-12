@@ -3,6 +3,7 @@
     docker compose exec backend python -m s07 run-id
     docker compose exec backend python -m s07 inject C20
     docker compose exec backend python -m s07 inject X23 --repeat 2
+    docker compose exec backend python -m s07 observe --seconds 60
     docker compose exec backend python -m s07 reset
     docker compose exec backend python -m s07 token
 
@@ -12,6 +13,7 @@ preserved, as the spec requires (fixture "interfaces.simulator_injection");
 `--fresh-event-id` gives a rerun a new ID. Rule fixtures X06 through X09 are
 converted to the standard telemetry envelope. X09 sets its timestamp from the
 fixture's token age relative to the injection time (D-301).
+`observe` is a separate MQTT client that records the run's messages (D-504).
 `reset` deletes only the live run's rows.
 """
 import argparse
@@ -256,15 +258,20 @@ def database_connect():
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="python -m s07", description="S07 fixture injection and run-scoped reset")
+    p = argparse.ArgumentParser(prog="python -m s07", description="S07 fixture injection, MQTT observer and run-scoped reset")
     sub = p.add_subparsers(dest="command", required=True)
     inj = sub.add_parser("inject", help="publish a case's fixture(s) to the live run's telemetry topic")
     inj.add_argument("ref", help="case or fixture ID, e.g. C20 or X20")
     inj.add_argument("--fresh-event-id", action="store_true", help="append a random suffix to event_id")
     inj.add_argument("--recovery", action="store_true", help="use the fixture's fresh_event_id and fresh_timestamp")
     inj.add_argument("--repeat", type=int, default=1, help="publish each message N times (C23 uses 2)")
-    inj.add_argument("--host", default=os.getenv("PUBLIC_MQTT_HOST", "public-broker"))
-    inj.add_argument("--port", type=int, default=int(os.getenv("PUBLIC_MQTT_PORT", "1883")))
+    obs = sub.add_parser("observe", help="record the live run's MQTT messages as JSON lines, token values hidden")
+    obs.add_argument("--seconds", type=float, default=60, help="stop after this long (default 60)")
+    obs.add_argument("--count", type=int, help="stop after N matching messages")
+    obs.add_argument("--event-id", help="only this event, plus state reports that quote it")
+    for command in (inj, obs):
+        command.add_argument("--host", default=os.getenv("PUBLIC_MQTT_HOST", "public-broker"))
+        command.add_argument("--port", type=int, default=int(os.getenv("PUBLIC_MQTT_PORT", "1883")))
     rst = sub.add_parser("reset", help="delete only the live run's rows")
     rst.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
     fault = sub.add_parser("fault", help="local, run-scoped one-shot C24 SQL write fault")
@@ -291,6 +298,18 @@ def main(argv=None):
             messages = ([recovery_message(f, run_id) for f in fixtures] if args.recovery else
                         [build_message(f, run_id, args.fresh_event_id) for f in fixtures])
             publish(messages, run_id, args.host, args.port, args.repeat)
+        elif args.command == "observe":
+            from s07 import observe
+
+            if not 0 < args.seconds <= 86400:
+                raise CliError("--seconds must be above 0 and at most 86400")
+            if args.count is not None and args.count < 1:
+                raise CliError("--count must be at least 1")
+            if args.event_id is not None:
+                require_safe_id(args.event_id, "--event-id")
+            if not observe.observe(live_run_id(), args.host, args.port, args.seconds, args.count, args.event_id):
+                print("nothing observed", file=sys.stderr)
+                return 1
         elif args.command == "fault":
             print(write_fault(args.action, live_run_id(), database_connect))
         elif args.command == "reset":

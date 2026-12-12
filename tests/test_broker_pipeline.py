@@ -83,7 +83,7 @@ class BrokerPipelineTests(unittest.TestCase):
         self.gateway._on_public_connect(self.public)
         private_topics = {call.args[0] for call in self.private.subscribe.call_args_list}
         self.assertEqual(private_topics, {f"my-house/gw/+/{metric}" for metric in ("temperature", "pm25", "smoke", "leak", "status")}
-                         | {SHOP_PRIVATE_TELEMETRY_TOPIC})
+                         | {SHOP_PRIVATE_TELEMETRY_TOPIC, "my-house/gw/SHOP-01/state"})
         self.public.subscribe.assert_called_once_with("my-house/gw/in", qos=1)
         self.gateway.start()
         self.gateway.stop()
