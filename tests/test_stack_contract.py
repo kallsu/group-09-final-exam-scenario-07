@@ -105,7 +105,9 @@ class StackContractTests(unittest.TestCase):
             rows = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
         if isinstance(rows, dict):
             rows = [rows]
-        self.assertEqual({r["Service"] for r in rows}, set(self.services))
+        # `ps` leaves out finished one-shot services such as secrets-init (D-501).
+        self.assertEqual({r["Service"] for r in rows},
+                         {name for name, service in self.services.items() if service.get("restart") != "no"})
         for row in rows:
             self.assertEqual(row["State"], "running", row)
             if row["Service"] in ("postgres", "backend", "gateway", "environment", "public-broker"):

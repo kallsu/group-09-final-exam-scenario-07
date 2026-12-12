@@ -85,7 +85,7 @@
   "mqtt": {
     "host": "127.0.0.1",
     "port": 11883,
-    "topic": "my-house/gw/out"
+    "topic": "128-354/s07/{run_id}/telemetry/{device_id}"
   },
   "runtime": {
     "services": [
@@ -102,6 +102,6 @@
     "broker_service": "public-broker",
     "database_service": "postgres",
     "gateway_service": "gateway",
-    "probe_fixture": "fixtures/baseline-temperature.json"
+    "probe_fixture": "fixtures/scenario-cases.yml"
   }
 }
