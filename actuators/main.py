@@ -1,50 +1,31 @@
-﻿"""Run six actuator clients with one read-only registration lease."""
+﻿"""Run the SHOP-01 actuator simulator."""
 
 import logging
 import signal
 from threading import Event
 
 from configurations import logging_configuration  # noqa: F401
-from devices.air_conditioner import AirConditioner
-from devices.fan import Fan
-from registration_client import RegistrationClient
-from actuators.environment_delivery import EnvironmentDelivery
+from devices.shop_actuator import ShopActuator
 
 
-def create_actuators(registration):
-    return ([AirConditioner(f"ac{i}", registration=registration) for i in range(1, 5)]
-            + [Fan(f"f{i}", registration=registration) for i in range(1, 3)])
+def create_actuators():
+    return [ShopActuator()]
 
 
 def main():
     signal.signal(signal.SIGTERM, signal.default_int_handler)
-    registration = RegistrationClient(acknowledge=False)
-    actuators = create_actuators(registration)
-    started = []
-    deliveries = []
-    registration.start()
+    actuators = create_actuators()
     try:
         for actuator in actuators:
             actuator.start()
-            started.append(actuator)
-            delivery = EnvironmentDelivery(actuator)
-            deliveries.append(delivery)
-            delivery.start()
-        logging.getLogger(__name__).info("Actuators started: %s", ", ".join(a.id for a in actuators))
+        logging.getLogger(__name__).info("Actuators started: SHOP-01")
         stop = Event()
-        while not stop.wait(0.25):
-            for actuator in actuators:
-                actuator.tick()
+        stop.wait()
     except KeyboardInterrupt:
         pass
     finally:
-        for delivery in deliveries:
-            delivery.request_stop()
-        for delivery in deliveries:
-            delivery.stop()
-        for actuator in reversed(started):
+        for actuator in actuators:
             actuator.stop()
-        registration.stop()
 
 
 if __name__ == "__main__":

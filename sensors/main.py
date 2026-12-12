@@ -1,4 +1,4 @@
-"""Publish readings from the 22 sensor instances at their own intervals."""
+"""Publish the four SHOP-01 readings at their own intervals."""
 
 from __future__ import annotations
 

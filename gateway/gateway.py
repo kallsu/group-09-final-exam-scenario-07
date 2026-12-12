@@ -18,9 +18,13 @@ from configurations.constants import (
     PUBLIC_RUN_ID,
     SHOP_DEVICE_ID,
     SHOP_PRIVATE_TELEMETRY_TOPIC,
+    SHOP_PRIVATE_COMMAND_TOPIC,
+    SHOP_PRIVATE_STATE_TOPIC,
     S07_SENSOR_UNITS,
     TOPIC_ROOT,
     s07_telemetry_topic,
+    s07_command_topic,
+    s07_state_topic,
 )
 from configurations.device_registry import ACTUATOR_IDS, SENSOR_METRICS, parse_application_command, parse_actuator_status, sensor_matches
 from mqtt_connection import MqttConnection
@@ -66,9 +70,15 @@ class Gateway:
 
         client.subscribe(f"{TOPIC_ROOT}/+/status", qos=1)
         client.subscribe(SHOP_PRIVATE_TELEMETRY_TOPIC, qos=1)
+        client.subscribe(SHOP_PRIVATE_STATE_TOPIC, qos=1)
 
     def _on_public_connect(self, client: mqtt.Client) -> None:
         client.subscribe(APPLICATION_IN, qos=1)
+        if PUBLIC_RUN_ID:
+            try:
+                client.subscribe(s07_command_topic(PUBLIC_RUN_ID), qos=1)
+            except ValueError:
+                logger.error("SHOP-01 command subscription skipped: unsafe run ID")
 
     def _send(self, data: dict) -> None:
         # All application-facing events share the /out topic as JSON text.
@@ -82,6 +92,14 @@ class Gateway:
 
     def _on_public_message(self, client: mqtt.Client, message: mqtt.MQTTMessage) -> None:
         # Public clients can request commands, but cannot supply sensor readings.
+        try:
+            command_topic = s07_command_topic(PUBLIC_RUN_ID) if PUBLIC_RUN_ID else None
+        except ValueError:
+            command_topic = None
+        if command_topic and message.topic == command_topic:
+            if not getattr(message, "retain", False):
+                self._handle_shop_command(message.payload)
+            return
         if message.topic == APPLICATION_IN and not getattr(message, "retain", False):
             self._handle_command(message.payload)
 
@@ -96,6 +114,11 @@ class Gateway:
             if getattr(message, "retain", False):
                 return
             self._handle_shop_telemetry(message.payload)
+            return
+
+        if device_id == SHOP_DEVICE_ID and metric == "state":
+            if not getattr(message, "retain", False):
+                self._handle_shop_state(message.payload)
             return
 
         if not self.registration.admits(device_id):
@@ -189,6 +212,65 @@ class Gateway:
             logger.error("SHOP-01 telemetry publication failed event_id=%s rc=%s",
                          event["event_id"], result.rc)
 
+    def _handle_shop_command(self, payload_bytes: bytes) -> None:
+        """Validate the public S07 command envelope and relay it privately."""
+        try:
+            payload = json.loads(payload_bytes)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            logger.warning("Invalid SHOP-01 command JSON")
+            return
+        expected = {"event_id", "run_id", "device_id", "timestamp", "command", "role"}
+        if (type(payload) is not dict or set(payload) != expected
+                or payload.get("run_id") != PUBLIC_RUN_ID
+                or payload.get("device_id") != SHOP_DEVICE_ID
+                or payload.get("role") != "operator"
+                or type(payload.get("event_id")) is not str
+                or re.fullmatch(r"[A-Za-z0-9-]{1,64}", payload["event_id"]) is None
+                or not self._valid_s07_timestamp(payload.get("timestamp"))
+                or type(payload.get("command")) is not str
+                or payload["command"] not in {"close shutter", "show P-01", "turn indicator on", "show full"}):
+            logger.warning("Invalid SHOP-01 command envelope")
+            return
+        result = self.private_mqtt.client.publish(
+            SHOP_PRIVATE_COMMAND_TOPIC,
+            json.dumps({"command_event_id": payload["event_id"], "command": payload["command"]}),
+            qos=1,
+        )
+        if result.rc != mqtt.MQTT_ERR_SUCCESS:
+            logger.error("SHOP-01 command relay failed event_id=%s rc=%s", payload["event_id"], result.rc)
+
+    def _handle_shop_state(self, payload_bytes: bytes) -> None:
+        """Relay a correlated device report without replacing either ID."""
+        try:
+            payload = json.loads(payload_bytes)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            logger.warning("Invalid SHOP-01 state JSON")
+            return
+        expected = {"event_id", "device_id", "timestamp", "actuator", "reported_state",
+                    "simulated_effect", "command_event_id"}
+        if (type(payload) is not dict or set(payload) != expected
+                or payload.get("device_id") != SHOP_DEVICE_ID
+                or type(payload.get("event_id")) is not str
+                or re.fullmatch(r"[A-Za-z0-9-]{1,64}", payload["event_id"]) is None
+                or type(payload.get("command_event_id")) is not str
+                or re.fullmatch(r"[A-Za-z0-9-]{1,64}", payload["command_event_id"]) is None
+                or not self._valid_s07_timestamp(payload.get("timestamp"))
+                or not all(type(payload.get(key)) is str and payload[key]
+                           for key in ("actuator", "reported_state", "simulated_effect"))):
+            logger.warning("Invalid SHOP-01 state envelope")
+            return
+        if not PUBLIC_RUN_ID:
+            return
+        event = {**payload, "run_id": PUBLIC_RUN_ID}
+        try:
+            topic = s07_state_topic(PUBLIC_RUN_ID)
+        except ValueError:
+            logger.error("SHOP-01 state not forwarded: unsafe run ID event_id=%s", event["event_id"])
+            return
+        result = self.public_mqtt.client.publish(topic, json.dumps(event), qos=1)
+        if result.rc != mqtt.MQTT_ERR_SUCCESS:
+            logger.error("SHOP-01 state publication failed event_id=%s rc=%s", event["event_id"], result.rc)
+
     @staticmethod
     def _valid_shop_telemetry(payload: object) -> bool:
         """Enforce the S07 field types and keep token values out of logs."""
@@ -225,10 +307,20 @@ class Gateway:
         if sensor_field == "feature_token":
             return type(payload.get("collection_allowed")) is bool and payload["collection_allowed"] and type(value) is str and bool(value)
         if sensor_field == "product_code":
-            return type(value) is str and bool(value)
+            return type(value) is str and bool(value.strip())
         if sensor_field == "shelf_weight":
             return type(value) is int or (type(value) is float and math.isfinite(value))
         return type(value) in (int, float) and (type(value) is int or math.isfinite(value))
+
+    @staticmethod
+    def _valid_s07_timestamp(value: object) -> bool:
+        if type(value) is not str or not value.endswith(("Z", "+00:00")):
+            return False
+        try:
+            parsed = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+        except ValueError:
+            return False
+        return parsed.utcoffset() is not None and parsed.utcoffset().total_seconds() == 0
 
     @staticmethod
     def _valid_sensor_message(device_id: str, metric: str, payload: object) -> bool:
