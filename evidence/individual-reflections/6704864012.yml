@@ -1,0 +1,52 @@
+student_id: '6704864012'
+reflections:
+- topic: My role as integrator
+  reflection: 'I checked most pull requests together with my co-integrator, Timila. If a reviewer
+    was late, Timila or I reviewed instead, to keep the project moving, because we were in a rush.
+    We also moved work between people: Timila took over one of the pull requests assigned to Raymond,
+    the operator commands, so that we could keep going.'
+  evidence_refs:
+  - DEVELOPMENT-TIMELINE.md
+  - DECISIONS.md
+- topic: 'A decision I made: replacing the devices'
+  reflection: I chose to replace the Lesson 11 devices with SHOP-01 and keep the same test pattern,
+    because the pattern is supposed to be the same for every scenario, and we are supposed to replace
+    the devices. I also wanted no confusion later for other people and their agents. The old sensors
+    no longer run, but some of the old device code is still in the repository.
+  evidence_refs:
+  - DECISIONS.md
+  - devices/shop_sensor.py
+  - configurations/device_registry.py
+- topic: Working with AI agents
+  reflection: 'I deliberately set up my agents to do automated testing, and I read the report before
+    I approve. It means less manual work for me. But if I am not up to date, a stray error can be
+    left unattended. This happened with PR #33: I was asked to review and merge it, and usually nothing
+    is wrong, so I merged it by instinct before I noticed the error. Now I check properly.'
+  evidence_refs:
+  - DEVELOPMENT-TIMELINE.md
+  - frontend-web/scripts/products.js
+- topic: The stopwatch result
+  reflection: In my C30 test the dashboard was slower than the manual log. I think the test needs
+    to be reworked with a bigger inventory log, to truly show the difference in practical use.
+  evidence_refs:
+  - evidence/cost-benefit.yml
+- topic: Why we keep the raw message
+  reflection: We store the raw message separately from the processed row so that we can see where
+    something failed. We should not trust the processed row blindly. With the raw message we can
+    check if the rule was applied correctly.
+  evidence_refs:
+  - database/init.sql
+  - ingestion/rules.py
+ai_entry_ids:
+- AI-01-PLAN
+- AI-02-DEVICES
+- AI-03-TRACKING
+- AI-04-SECRETS-CLI
+- AI-05-RULE-FIXTURES
+- AI-06-TESTS-CI
+- AI-07-OBSERVER
+- AI-08-README
+- AI-09-REVIEWS
+- AI-10-TOKEN-LOG
+- AI-11-C30
+integrity_confirmation: true
