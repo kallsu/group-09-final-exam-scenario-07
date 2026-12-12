@@ -59,11 +59,9 @@ class EventTransformer:
     def transform(self, raw):
         self.validate(raw)
         field = raw["sensor_field"]
-        if field == "customer_count":
-            raise ValueError("Numeric processing awaits W3 rule integration")
         numeric_value = None
         string_value = None
-        if field == "shelf_weight":
+        if field in ("shelf_weight", "customer_count"):
             value = raw["value"]
             numeric_value = Decimal(value) if type(value) is int else Decimal(str(value))
         else:

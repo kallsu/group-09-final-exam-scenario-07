@@ -326,9 +326,16 @@ class NumericValidationTests(unittest.TestCase):
                                  ("shelf_weight", value, status, low_stock))
                 self.assertIsNone(event.string_value)
 
-    def test_validated_customer_count_waits_for_rule_integration(self):
-        with self.assertRaisesRegex(ValueError, "Numeric processing awaits W3 rule integration"):
-            self.transformer.transform({**self.fixtures[0], "sensor_field": "customer_count", "value": 450})
+    def test_customer_count_rule_applies_at_and_above_ten(self):
+        for count, status, full in ((9, "normal", False), (10, "full", True), (11, "full", True)):
+            with self.subTest(count=count):
+                raw = {**self.fixtures[0], "sensor_field": "customer_count", "unit": "persons", "value": count}
+                prepared = self.transformer.transform(raw)
+                self.assertIsNone(prepared.full)
+                self.assertEqual(prepared.numeric_value, count)
+                event = apply_rules(prepared)
+                self.assertEqual((event.status, event.full), (status, full))
+                self.assertIsNone(event.low_stock)
 
 
 if __name__ == "__main__":
