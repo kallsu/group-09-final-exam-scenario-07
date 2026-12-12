@@ -15,6 +15,8 @@ import psycopg
 from psycopg import sql
 from psycopg_pool import ConnectionPool
 
+from tools.s07 import cli
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ingestion"))
 from database import Database
@@ -35,13 +37,11 @@ def shelf_weight_cases():
     yield "X03", payloads["S07-X03"], 450, "low_stock", True
     yield "X20", payloads["S07-X20"], 450, "low_stock", True
 
-    rule = payloads["S07-X07"]
-    # X07 describes the rule inputs. Put them in the standard telemetry envelope.
-    raw = {key: rule[key] for key in ("event_id", "run_id", "device_id", "timestamp")}
-    raw.update(sensor_field="shelf_weight", unit="g", value=rule["shelf_weight_g"])
-    yield "X07", raw, 450, "low_stock", True
-    boundary = {**raw, "event_id": f"{raw['event_id']}-boundary", "value": rule["threshold_g"]}
-    yield "X07 boundary", boundary, 500, "normal", False
+    payload = payloads["S07-X07"]
+    yield "X07", cli.to_envelope(payload), 450, "low_stock", True
+    boundary = {**payload, "event_id": f"{payload['event_id']}-boundary",
+                "shelf_weight_g": payload["threshold_g"]}
+    yield "X07 boundary", cli.to_envelope(boundary), 500, "normal", False
 
 
 def process_shelf_weight(store, raw):
