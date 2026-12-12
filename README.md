@@ -141,7 +141,7 @@ C20 is in section 3, C22 in section 6, and C23 to C26 in section 8.
 
 On the dashboard, **Event lookup** finds every event that has a SQL row, with the same value and status. For P-01 it also shows the product's name and description (C06). Events without a row (C01, C05, C09, C21) are on the **Traces** page: enter the event ID, or choose `suppressed` under Outcome.
 
-<!-- PR 20: add the actuator controls and the reported states. -->
+For the commands in C01 to C05, use the buttons on the dashboard or the command line (section 6). The card then shows the reported state, such as `closed (fresh)`.
 
 ### Show a token being erased (C09)
 
@@ -157,7 +157,21 @@ The retention job runs every minute. Repeat the `SELECT` after a minute: the row
 
 ## 6. Send a command
 
-Commands need the generated operator token. The backend checks it before it reads the command.
+Commands need the generated operator token. The backend checks it before it reads the command. This prints the token:
+
+```powershell
+docker compose exec backend python -m s07 token
+```
+
+### On the dashboard
+
+1. Open http://127.0.0.1:18080/ and go to **Actuator controls**.
+2. Paste the token into **Operator token**. The buttons stay disabled without it.
+3. Press a button, such as **Close shutter**.
+4. Check the card: **Reported state** changes to `closed (fresh)`, and **Source command ID** is the same as **Command event ID**.
+5. Press **Clear token** when you are done. The page does not store the token.
+
+### On the command line
 
 ```powershell
 $token = docker compose exec -T backend python -m s07 token
@@ -179,7 +193,7 @@ curl -X POST -H "Authorization: Bearer $token" -H "Content-Type: application/jso
 | `turn indicator on` | shelf indicator | `on` |
 | `show full` | entrance display | `full` |
 
-The answer is 202 with the `command_event_id`. That means the broker accepted the command, not that the device did it. The device sends a separate state report with its own event ID and the same `command_event_id` (C22). See it at http://127.0.0.1:18080/api/v1/actuators, or with `s07 observe --event-id s07-command-01`.
+The answer is 202 with the `command_event_id`. That means the broker accepted the command, not that the device did it. The device sends a separate state report with its own event ID and the same `command_event_id` (C22). See it on the dashboard, at http://127.0.0.1:18080/api/v1/actuators, or with `s07 observe --event-id s07-command-01`.
 
 Without the token the answer is 401, and without the operator role 403. Leave out `event_id` to get a generated one. A repeated ID does not send the command twice. The [backend guide](backend-api/README.md) has every status code and the token rotation steps.
 
@@ -244,16 +258,16 @@ docker compose exec backend python -m s07 inject X26
 docker compose stop postgres
 ```
 
-Open http://127.0.0.1:18080/api/v1/telemetry?event_id=s07-failure-04. Expected: HTTP 503 with `Telemetry data is temporarily unavailable.` and no internal details.
+Open http://127.0.0.1:18080/api/v1/telemetry?event_id=s07-failure-04. Expected: HTTP 503 with `Telemetry data is temporarily unavailable.` and no internal details. It can take up to 10 seconds.
+
+On the dashboard, the cards say `Reading unavailable.`, and **Event lookup** for `s07-failure-04` says `Event lookup temporarily unavailable (HTTP 503)`.
 
 ```powershell
 docker compose start postgres
 docker compose up --wait
 ```
 
-Open the same address again. Expected: the same event, 450 g, `low_stock`.
-
-<!-- PR 21: add the message the dashboard shows during the outage. -->
+Open the same address again. Expected: the same event, 450 g, `low_stock`. The dashboard recovers by itself, and **Event lookup** finds the event again.
 
 ## 9. Use the public broker
 
