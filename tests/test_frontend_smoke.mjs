@@ -22,7 +22,6 @@ test('personal-record controls, script and preset credentials are removed', asyn
   assert.deepEqual(group.commands.frontend_tests, ['node', '--test', 'tests/test_frontend_smoke.mjs']);
 });
 
-
 test('SHOP-01 dashboard contains required telemetry cards', async () => {
   const html = await readFile(
     new URL('../frontend-web/index.html', import.meta.url),
@@ -124,4 +123,16 @@ test('actuator controls include responsive mobile styling', async () => {
   assert.match(css, /\.operator-auth/);
   assert.match(css, /min-height:\s*44px/);
   assert.match(css, /@media\s*\(max-width:\s*500px\)/);
+});
+
+test('product information is known for P-01 and only for catalogue codes', async () => {
+  const {productInfo} = await import('../frontend-web/scripts/products.js');
+  const product = productInfo('P-01');
+  assert.ok(product.name && product.description);
+  for (const code of ['P-99', '', null, 'constructor']) assert.equal(productInfo(code), null);
+});
+
+test('trace outcomes include suppressed', async () => {
+  const html = await readFile(new URL('../frontend-web/traces.html', import.meta.url), 'utf8');
+  assert.match(html, /<option>suppressed<\/option>/);
 });
