@@ -4,6 +4,21 @@ Draft for Academic Affairs. Follow the assessment instructions published by the 
 
 The source baseline is the IoT Lesson 11 practical at course repository commit `c12a023caf30fb917d59215850617c53470d53b1`. It supplies simulated devices, Gateway, ingestion, PostgreSQL, FastAPI and the web dashboard. The added files support Scenario S07 evidence and CI, and the optional broker overlay changes only the application-side MQTT connection and topic namespace. The [scenario](SCENARIO.md) identifies the prototype work.
 
+## Operator-only SHOP-01 commands (planned PR 17)
+
+Timila's backend command implementation builds on the preserved auth core and
+BMK's gateway/device path. It registers only the generated operator token's
+SHA-256 digest, requires the stored operator scope on command POSTs, publishes
+on the scoped S07 command topic, and independently matches device state reports.
+The [backend command contract](backend-api/README.md) documents request/response
+JSON, token rotation/revocation, errors, timeouts, duplicates and non-destructive
+reset. The frontend operator controls remain planned PR 20.
+
+Run `python -m unittest discover -s tests -p test_actuator_api.py -v` and
+`python -m unittest discover -s tests -p test_identity.py -v` on Python 3.12.
+Use `IDENTITY_TEST_DATABASE_URL` only for an isolated PostgreSQL test database.
+No bearer token belongs in committed files, MQTT payloads, URLs or logs.
+
 ## Personal-record removal (planned PR 08)
 
 D-011b removes the personal-record routes, teaching fixtures, UI and preset demo
@@ -11,8 +26,8 @@ credentials. The extracted bearer-token and scope core is documented in
 [the backend handoff](backend-api/README.md). Startup applies additive auth tables
 without seeding credentials or deleting existing event data. Legacy personal
 records in an existing volume are not exposed or used for authentication.
-Raymond's planned PR 17 must provision the generated operator token and enforce
-its scope on commands; that integration is not complete in this removal PR.
+The planned PR 17 section above supplies generated-token provisioning and scope
+enforcement; the original removal PR introduced only the independent core.
 
 The frontend check is now `node --test tests/test_frontend_smoke.mjs`.
 Authentication checks use `python -m unittest discover -s tests -p test_identity.py -v`;

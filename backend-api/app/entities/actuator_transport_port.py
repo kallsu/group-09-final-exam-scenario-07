@@ -2,10 +2,12 @@ from typing import Protocol, Callable
 
 
 class ActuatorTransportPort(Protocol):
+    run_id: str | None
+
     @property
     def connected(self) -> bool: ...
     def start(self, on_status: Callable, on_reconnect: Callable) -> None: ...
     def stop(self) -> None: ...
     def publish(self, payload: dict, timeout: float) -> bool:
-        """Wait at most timeout seconds for broker acknowledgement, off callbacks."""
+        """Require state subscription readiness; wait at most timeout for PUBACK."""
         ...

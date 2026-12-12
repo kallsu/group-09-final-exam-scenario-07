@@ -33,11 +33,12 @@ class Application:
             registration_repository if registration_repository is not None else RegistrationRepository())
         # Existing telemetry-only injections remain independent of PostgreSQL.
         self._upgrade_schema = repository is None or registration_repository is not None or registration_service is not None
-        self.actuator_service = actuator_service or ActuatorService(self.registration_service,
+        self.actuator_service = actuator_service or ActuatorService(
             actuator_transport if actuator_transport is not None else ActuatorMqtt())
         self._start_mqtt = repository is None or actuator_transport is not None or actuator_service is not None
         self.identity = BearerIdentity(identity_repository if identity_repository is not None else IdentityRepository())
         self._upgrade_identity_schema = repository is None or identity_repository is not None
+        self._provision_operator = repository is None and identity_repository is None
         self.app = FastAPI(title="IoT Telemetry API", openapi_url="/api/openapi.json", docs_url="/api/doc", redoc_url=None, swagger_ui_oauth2_redirect_url=None, lifespan=self.lifespan)
         self.app.include_router(self.routes.router)
         self.app.include_router(RegistrationRoutes(self.registration_service).router)
@@ -65,6 +66,8 @@ class Application:
                     time.sleep(0.25 * (attempt + 1))
         if self._upgrade_identity_schema:
             self.identity.repository.ensure_schema()
+        if self._provision_operator:
+            self.identity.repository.provision_operator()
         if self._start_mqtt:
             self.actuator_service.start()
         try:
@@ -88,6 +91,8 @@ class Application:
         """Document the same 400 error envelope returned by validation handlers."""
         if self.app.openapi_schema is None:
             schema = get_openapi(title=self.app.title, version=self.app.version, routes=self.app.routes)
+            schema.setdefault("components", {}).setdefault("securitySchemes", {})["OperatorBearer"] = {
+                "type": "http", "scheme": "bearer", "description": "Generated token with stored operator scope."}
             for path in schema["paths"].values():
                 for operation in path.values():
                     responses = operation.get("responses", {})
