@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ingestion"))
 from database import Database
 from event_transformer import EventTransformer
+from message_trace import MessageTrace
+from worker import Worker
 
 
 def fixture_event():
@@ -40,6 +42,13 @@ def shelf_weight_cases():
     yield "X07", raw, 450, "low_stock", True
     boundary = {**raw, "event_id": f"{raw['event_id']}-boundary", "value": rule["threshold_g"]}
     yield "X07 boundary", boundary, 500, "normal", False
+
+
+def process_shelf_weight(store, raw):
+    trace = MessageTrace(raw["event_id"], None, raw["device_id"], raw["run_id"])
+    trace.mark_enqueued()
+    Worker(None, store, EventTransformer()).process(raw, trace)
+    return trace
 
 
 class RecordingPool:
@@ -72,9 +81,11 @@ class DatabaseBoundaryTests(unittest.TestCase):
             with self.subTest(case=case):
                 pool = RecordingPool()
                 store = Database(pool)
-                event = EventTransformer().transform(raw)
-                self.assertTrue(store.insert_raw(event))
-                self.assertTrue(store.insert_typed(event))
+                with patch.object(store, "record_stage"):
+                    trace = process_shelf_weight(store, raw)
+                self.assertEqual(trace.stages[-1]["stage"], "database_inserted")
+                self.assertEqual([action[0] for action in pool.actions],
+                                 ["begin", "execute", "commit", "begin", "execute", "commit"])
                 raw_insert, typed_insert = [action for action in pool.actions if action[0] == "execute"]
                 self.assertEqual(raw_insert[2][4].obj, raw)
                 self.assertEqual(typed_insert[2][3], "shelf_weight")
@@ -156,14 +167,13 @@ class PostgresProductTests(unittest.TestCase):
     def test_shelf_weight_rule_is_persisted(self):
         for case, raw, value, status, low_stock in shelf_weight_cases():
             with self.subTest(case=case):
-                event = EventTransformer().transform(raw)
-                self.assertTrue(self.store.insert_raw(event))
-                self.assertTrue(self.store.insert_typed(event))
+                trace = process_shelf_weight(self.store, raw)
+                self.assertEqual(trace.stages[-1]["stage"], "database_inserted")
                 with self.pool.connection() as conn:
                     row = conn.execute('''SELECT t.sensor_field, t.numeric_value, t.unit,
                                                 t.status, t.low_stock, r.payload
                                          FROM telemetry_events t JOIN raw_events r USING (event_id)
-                                         WHERE t.event_id = %s''', (event.event_id,)).fetchone()
+                                         WHERE t.event_id = %s''', (raw["event_id"],)).fetchone()
                 self.assertEqual(row, ("shelf_weight", value, "g", status, low_stock, raw))
 
     def test_real_typed_constraint_failure_keeps_committed_raw(self):
@@ -195,7 +205,6 @@ class PostgresProductTests(unittest.TestCase):
         self.assertEqual(self.counts(), (1, 0))
 
     def test_trace_accepts_string_source_id_and_run_id(self):
-        from message_trace import MessageTrace
         trace = MessageTrace(self.event.event_id, None, self.event.device_id, self.event.run_id)
         trace.record(self.store, "raw_inserted", "succeeded")
         with self.pool.connection() as conn:
@@ -204,7 +213,6 @@ class PostgresProductTests(unittest.TestCase):
 
     def test_x21_and_x25_have_only_reason_bearing_rejection_traces(self):
         from queue import Queue
-        from unittest.mock import patch
         from subscriber import Subscriber
         cases = json.loads((ROOT / "fixtures/scenario-cases.yml").read_text(encoding="utf-8"))
         payloads = [case["payload"] for case in cases["fixtures"]

@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ingestion"))
 
 from gateway.gateway import Gateway
 from event_transformer import EventTransformer
+from rules import apply_rules
 from subscriber import Subscriber
 from worker import Worker
 
@@ -297,10 +298,30 @@ class NumericValidationTests(unittest.TestCase):
                     self.transformer.validate(raw)
                     self.assertIs(raw["value"], value)
 
-    def test_valid_shelf_weights_get_the_low_stock_status(self):
+    def test_worker_applies_low_stock_after_raw_insert_and_skips_duplicates(self):
+        source = self.fixtures[0]
         for value, status, low_stock in ((450, "low_stock", True), (500, "normal", False)):
             with self.subTest(value=value):
-                event = self.transformer.transform({**self.fixtures[0], "value": value})
+                raw = {**source, "value": value}
+                event_id = raw["event_id"]
+                queue, store = Queue(), MemoryStore()
+                with patch.dict(os.environ, {"PUBLIC_MQTT_RUN_ID": raw["run_id"]}):
+                    subscriber = Subscriber("host", 1883, queue, store, self.transformer, 1, 1)
+                worker = Worker(queue, store, self.transformer)
+                topic = f"128-354/s07/{raw['run_id']}/telemetry/{raw['device_id']}"
+
+                def evaluate(event):
+                    self.assertIs(store.raw_events[event_id], event)
+                    self.assertIsNone(event.low_stock)
+                    self.assertNotIn(event_id, store.events)
+                    return apply_rules(event)
+
+                with patch("worker.apply_rules", side_effect=evaluate) as rule:
+                    for _ in range(2):
+                        subscriber.on_message(None, None, message(topic, raw))
+                        worker.process(*queue.get_nowait())
+                    rule.assert_called_once()
+                event = store.events[event_id]
                 self.assertEqual((event.sensor_field, event.numeric_value, event.status, event.low_stock),
                                  ("shelf_weight", value, status, low_stock))
                 self.assertIsNone(event.string_value)

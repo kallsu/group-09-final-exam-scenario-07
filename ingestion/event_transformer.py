@@ -18,7 +18,7 @@ def safe_id(value):
 
 
 class EventTransformer:
-    """Validate telemetry and process product codes and shelf weights."""
+    """Validate telemetry and prepare readings for raw persistence."""
 
     def timestamp(self, value):
         try:
@@ -63,13 +63,9 @@ class EventTransformer:
             raise ValueError("Numeric processing awaits W3 rule integration")
         numeric_value = None
         string_value = None
-        low_stock = None
-        status = "accepted"
         if field == "shelf_weight":
             value = raw["value"]
             numeric_value = Decimal(value) if type(value) is int else Decimal(str(value))
-            low_stock = numeric_value < 500
-            status = "low_stock" if low_stock else "normal"
         else:
             string_value = raw["value"]
         sanitized = {key: value for key, value in raw.items() if key in TELEMETRY_FIELDS}
@@ -77,5 +73,4 @@ class EventTransformer:
                               device_id=raw["device_id"], sensor_field=field,
                               observed_at=self.timestamp(raw["timestamp"]),
                               numeric_value=numeric_value, string_value=string_value,
-                              unit=raw["unit"], status=status, raw_event=sanitized,
-                              low_stock=low_stock)
+                              unit=raw["unit"], status="accepted", raw_event=sanitized)
