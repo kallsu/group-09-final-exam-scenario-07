@@ -2,7 +2,7 @@
 
 **Project:** Group 09 · Scenario S07 "AWS Shop"
 **Team:** Juji (W5/6, integrator), Timila (W2, co-integrator), BMK (W1), Earn (W3), Raymond (W4)
-**Last updated:** 2026-12-12. 22 of 24 planned PRs are merged. Steps 23 to 26 are pushes to the shared `evidence` branch, not PRs.
+**Last updated:** 2026-12-12. 23 of 24 planned PRs are merged. Steps 23 to 26 are pushes to the shared `evidence` branch, not PRs.
 
 > **Shared copy.** This file is in the repository. Delete any older copy you have, then run `git pull`. Only Juji edits it, so it never conflicts; tell Juji what to change.
 >
@@ -50,19 +50,19 @@ PRs in the same wave can be developed in parallel. Merge them one at a time in t
 | 4 | 19 | Juji | BMK | Move the CI runtime probes, `group.yml` and stack tests from Lesson 11 to SHOP-01 | 07, 11 | `python tools/project.py runtime` passes locally | ✅ GitHub #29 |
 | 5 | 20 | Raymond | Juji | Dashboard controls and reported state for all four actuators (C01, C02, C03, C04, C22) | 13, 16, 17 | Operator sends each command from the phone view and sees the matching reported state; refused without a token | ✅ GitHub #35 |
 | 5 | 21 | Raymond | Juji | C26 / F-04: safe response when SQL cannot be read | 11, 16 | API returns 503 with no internal details, dashboard shows a safe message, and the same event is readable after restart | ✅ GitHub #36 |
-| 5 | 22 | Juji | Timila | README: clean start, inspection, commands, reset and F-01 to F-04 runbook; full C20 trace | 12, 14, 15, 18, 19, 20, 21 | Two clean starts in a row work from the README alone; C20 and F-01 to F-04 reproduced by someone other than the author | 🟡 draft GitHub #32; ready for the final review; public-broker test skipped while `test.mosquitto.org` is down |
-| 6 | 23 (push) | BMK | In 27 | Evidence: own AI-use and reflection files; F-01 in `debugging.yml`; US-02 and US-05 drafts | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
-| 6 | 24 (push) | Timila | In 27 | Evidence: own AI-use and reflection files; F-02; US-06 draft | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
-| 6 | 25 (push) | Earn | In 27 | Evidence: own AI-use and reflection files; F-03 (X25 live run); US-03 draft and C09 part of US-02 | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
-| 6 | 26 (push) | Raymond | In 27 | Evidence: own AI-use and reflection files; F-04; US-04 draft | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
+| 5 | 22 | Juji | Timila | README: clean start, inspection, commands, reset and F-01 to F-04 runbook; full C20 trace | 12, 14, 15, 18, 19, 20, 21 | Two clean starts in a row work from the README alone; C20 and F-01 to F-04 reproduced by someone other than the author | ✅ GitHub #32; public-broker test skipped while `test.mosquitto.org` is down |
+| 6 | 23 (push) | BMK | In 27 | Evidence: own AI-use and reflection files; F-01 in `debugging.yml`; US-02 and US-05 drafts | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | 🔵 can start now |
+| 6 | 24 (push) | Timila | In 27 | Evidence: own AI-use and reflection files; F-02; US-06 draft | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | 🔵 can start now |
+| 6 | 25 (push) | Earn | In 27 | Evidence: own AI-use and reflection files; F-03 (X25 live run); US-03 draft and C09 part of US-02 | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | 🔵 can start now |
+| 6 | 26 (push) | Raymond | In 27 | Evidence: own AI-use and reflection files; F-04; US-04 draft | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | 🔵 can start now |
 | 6 | 27 | Juji | BMK, Timila | The one evidence PR, `evidence` → `main`: all evidence from 23 to 26, own files, US-01 and US-07, `group-answer.yml`, C30 stopwatch and `cost-benefit.yml` | 16, 22; steps 23 to 26 pushed | Everyone has checked their own entries; `python tools/project.py check` passes; "Check project" is green for the first time; merged with a merge commit, not a squash | ⬜ |
 | 7 | 28+ | Each affected owner | Review chain | Final defect fixes | 27 | All checks pass; "Build submission ZIP" is green on the last merge; one member uploads that ZIP to Canvas | ⬜ |
 
 Notes on the order:
 
-- **Critical path:** 22 → evidence (23 to 26) → 27. Everything left waits on 22, the README (GitHub #32).
-- 22 of 24 planned PRs are merged. Only GitHub #32 (22) is open. GitHub #37, an extra fix outside the plan, is merged too.
-- Steps 23 to 26 have no PRs and can run at the same time, once 22 is merged. Everyone pushes to the shared `evidence` branch (section 12), and 27 brings it into `main` as one PR. Draft the text while building the feature. Send story drafts to Juji, who assembles them in 27 (D-006).
+- **Critical path:** evidence (23 to 26) → 27. The `evidence` branch exists, so 23 to 26 can all start now.
+- 23 of 24 planned PRs are merged and none are open. Only 27, the evidence PR, is left. GitHub #37, an extra fix outside the plan, is merged too.
+- Steps 23 to 26 have no PRs and can run at the same time. Everyone pushes to the shared `evidence` branch (section 12), and 27 brings it into `main` as one PR. Draft the text while building the feature. Send story drafts to Juji, who assembles them in 27 (D-006).
 - "Check project" stays red on the missing `evidence/group-answer.yml` until 27. Until then CI never reaches our tests, so run the local checks in section 6 for every PR.
 
 ## 3. Dependency map
@@ -125,8 +125,8 @@ flowchart TD
 
     classDef merged fill:#d1fae5,stroke:#059669,color:#064e3b
     classDef ready fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    class P,R1,T2,T3,J4,E5,J6,T14,E10,J12,T8,T9,B7,B13,J18,R11,E15,R17,J19,R16,R20,R21 merged
-    class J22 ready
+    class P,R1,T2,T3,J4,E5,J6,T14,E10,J12,T8,T9,B7,B13,J18,R11,E15,R17,J19,R16,R20,R21,J22 merged
+    class B23,T24,E25,R26 ready
 ```
 
 Green is merged, blue has every required PR merged. Steps 23 to 26 are pushes, not PRs.
@@ -139,7 +139,7 @@ Green is merged, blue has every required PR merged. Steps 23 to 26 are pushes, n
 | Timila | 02, 03, 08, 09, 14, 17 | 24 (push) | `evidence` |
 | Earn | 05, 10, 15 | 25 (push) | `evidence` |
 | Raymond | 11, 16, 20, 21 | 26 (push) | `evidence` |
-| Juji | 01, 04, 06, 12, 18, 19 | 22, 27 | `w5/readme-runbook`, `evidence` |
+| Juji | 01, 04, 06, 12, 18, 19, 22 | 27 | `evidence` |
 
 The number of PRs does not measure contribution: some PRs are much larger than others. Everyone also reviews PRs, completes the Canvas peer reviews, and reads every PR and `DECISIONS.md` before the viva.
 
@@ -294,7 +294,7 @@ If this file conflicts with `SCENARIO.md`, `RUBRIC.md` or `STUDENT-GUIDE.md`, th
 | `evidence/cost-benefit.yml` | Juji; everyone reports their development hours | PR 27 |
 
 **How the shared branch works**
-1. Juji creates `evidence` from `main` after 22 is merged.
+1. Juji created `evidence` from `main` after 22 was merged.
 2. Everyone pushes their own files, from their own GitHub account. 10% of the grade is peer review and contribution evidence, checked against dated GitHub work.
 3. `debugging.yml` is the only shared file. Edit only your own failure case, and pull right before you push.
 4. Only `evidence/` changes on this branch. A code fix still goes to `main` through its own PR, and Juji then merges `main` into `evidence`.
@@ -302,6 +302,7 @@ If this file conflicts with `SCENARIO.md`, `RUBRIC.md` or `STUDENT-GUIDE.md`, th
 6. Juji opens 27 when all files are in. Merge it with a merge commit: a squash would fold everyone's commits into one.
 
 ```powershell
+git pull
 git switch evidence
 git pull
 git add evidence/<your-files>
@@ -378,3 +379,4 @@ I am <name>, owner of <W#> in the plan above. My task now: planned PR or step <n
 | 2026-12-12 | Juji opened GitHub #37 (extra, closes #15; reviewer Timila) at `b9453f5`: the gateway no longer logs the contents of invalid sensor messages, which could include a token. 214 run, 0 failures, 25 skipped. Live: X05 after `close shutter` is `suppressed`, leaves no raw, telemetry or token rows, and the token is in no service log. |
 | 2026-12-12 | GitHub #37 (extra) approved and merged by Timila at 15:40 UTC; `main` at `9facfc3`, the same code as tested. Issue #15 is closed, so no issues are open. |
 | 2026-12-12 | `test.mosquitto.org` is down; another group sees the same. Juji decided to skip the public-broker test for now, so it no longer blocks 22. README section 9 and the public-broker check from 18 are still untested. Try once more before the final submission, because staff also compare external MQTT results (RUBRIC.md, step 2). |
+| 2026-12-12 | GitHub #32 (22) approved by Timila and merged at 16:27 UTC; `main` at `f23ba49`. Timila's clean build worked on the first try, so the image-name fix is confirmed. On the merged `main`: 218 run, 0 failures, 2 skipped with a test database; frontend 14 passed; `python tools/project.py runtime` passes locally. All code is merged. The `evidence` branch is created from `main`, so 23 to 26 can start. |
