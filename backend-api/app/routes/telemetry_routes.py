@@ -90,6 +90,7 @@ class TelemetryRoutes:
                 "database_duplicate",
                 "database_write_failed",
                 "token_suppressed",
+                "token_expired",
                 "raw_inserted",
                 "raw_duplicate",
                 "raw_write_failed",
