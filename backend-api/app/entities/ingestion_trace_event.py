@@ -7,9 +7,10 @@ from uuid import UUID
 @dataclass(frozen=True, slots=True)
 class IngestionTraceEvent:
     """One append-only stage in an ingestion trace."""
+
     trace_event_id: int
     trace_id: UUID
-    event_id: UUID | None
+    event_id: str | None
     stage: str
     outcome: str
     occurred_at: datetime

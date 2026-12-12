@@ -5,13 +5,20 @@ from fastapi import APIRouter, Query
 from app.models.utc_datetime import UtcDateTime
 
 
+SensorField = Literal[
+    "shelf_weight",
+    "customer_count",
+    "product_code",
+]
+
+
 class TelemetryRoutes:
     """Expose read-only telemetry use cases through HTTP routes."""
 
     def __init__(self, service):
         self.service = service
         self.router = APIRouter(prefix="/api/v1")
-        # Register bound methods so each router uses its own service instance.
+
         self.router.add_api_route("/health", self.health, methods=["GET"])
         self.router.add_api_route("/telemetry", self.history, methods=["GET"])
         self.router.add_api_route("/telemetry/latest", self.latest, methods=["GET"])
@@ -26,7 +33,10 @@ class TelemetryRoutes:
         start: datetime | None = None,
         end: datetime | None = None,
         device_id: str | None = None,
-        metric: Literal["temperature", "pm25", "smoke", "leak"] | None = None,
+        sensor_field: SensorField | None = None,
+        event_id: str | None = Query(
+            None, pattern=r"^[A-Za-z0-9-]{1,64}$"
+        ),
         limit: int = Query(500, ge=1, le=1000),
         offset: int = Query(0, ge=0),
     ):
@@ -35,25 +45,35 @@ class TelemetryRoutes:
             UtcDateTime.parse(start),
             UtcDateTime.parse(end),
             device_id,
-            metric,
+            sensor_field,
             limit,
             offset,
+            event_id=event_id,
         )
 
     def latest(
         self,
         device_id: str | None = None,
-        metric: Literal["temperature", "pm25", "smoke", "leak"] | None = None,
+        sensor_field: SensorField | None = None,
+        event_id: str | None = Query(
+            None, pattern=r"^[A-Za-z0-9-]{1,64}$"
+        ),
     ):
-        """Read the latest observation for each device and metric."""
-        return self.service.latest(device_id, metric)
+        """Read the latest observation for each device and sensor field."""
+        return self.service.latest(
+            device_id,
+            sensor_field,
+            event_id=event_id,
+        )
 
     def traces(
         self,
         page: int = Query(1, ge=1),
         page_size: int = Query(50, ge=1, le=100),
         trace_id: UUID | None = None,
-        event_id: UUID | None = None,
+        event_id: str | None = Query(
+            None, pattern=r"^[A-Za-z0-9-]{1,64}$"
+        ),
         device_id: str | None = None,
         stage: (
             Literal[
@@ -69,11 +89,23 @@ class TelemetryRoutes:
                 "database_inserted",
                 "database_duplicate",
                 "database_write_failed",
+                "token_suppressed",
+                "raw_inserted",
+                "raw_duplicate",
+                "raw_write_failed",
             ]
             | None
         ) = None,
         outcome: (
-            Literal["started", "succeeded", "rejected", "duplicate", "failed"] | None
+            Literal[
+                "started",
+                "succeeded",
+                "rejected",
+                "duplicate",
+                "failed",
+                "suppressed",
+            ]
+            | None
         ) = None,
         start: datetime | None = None,
         end: datetime | None = None,
