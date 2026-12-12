@@ -1,119 +1,247 @@
-import {escapeHtml, localTime} from './common.js';
+const tokenInput = document.querySelector('#operator-token');
+const clearToken = document.querySelector('#clear-token');
+const errorBox = document.querySelector('#actuator-error');
 
-const rows = document.querySelector('#actuator-rows');
-const table = document.querySelector('#actuator-table');
-const empty = document.querySelector('#actuator-empty');
-const error = document.querySelector('#actuator-error');
-const requests = new Map();
-const messages = new Map();
-let states = [];
-let current = false;
+const cards = new Map(
+    [...document.querySelectorAll('[data-actuator]')].map(card => [
+        card.dataset.actuator,
+        card
+    ])
+);
+
+const requests = new Set();
+const latest = new Map();
+
+let available = false;
 let refreshing = false;
 
-async function request(path, options = {}) {
-  const response = await fetch(`/api/v1${path}`, {...options, signal: AbortSignal.timeout(5000)});
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const failure = new Error(data?.error?.message || `Request failed (${response.status}).`);
-    failure.code = data?.error?.code;
-    throw failure;
-  }
-  return data;
+function setField(card, field, value) {
+    card.querySelector(`[data-field="${field}"]`).textContent = value;
 }
 
-function render() {
-  const ids = states.map(state => state.device_id);
-  // Keep controls mounted during polling so keyboard focus stays on its button.
-  for (const row of [...rows.children]) if (!ids.includes(row.dataset.deviceId)) row.remove();
-  for (const state of states) {
-    let row = [...rows.children].find(item => item.dataset.deviceId === state.device_id);
-    if (!row) {
-      row = document.createElement('tr');
-      row.dataset.deviceId = state.device_id;
-      row.innerHTML = `<th scope="row">${escapeHtml(state.device_id)}</th><td data-field="activation"></td><td data-field="observed"></td><td data-field="environment"></td><td><span data-field="command" role="status"></span><p data-field="message" role="status"></p></td><td class="actuator-buttons"><button type="button" data-power="on" aria-label="Turn ${escapeHtml(state.device_id)} ON">ON</button> <button type="button" data-power="off" aria-label="Turn ${escapeHtml(state.device_id)} OFF">OFF</button></td>`;
-      rows.append(row);
+function updateButtons() {
+    for (const [name, card] of cards) {
+        const command = latest.get(name)?.command;
+
+        card.querySelector('[data-command]').disabled =
+            !available ||
+            !tokenInput.value.trim() ||
+            !latest.has(name) ||
+            requests.has(name) ||
+            command?.state === 'pending';
     }
-    const field = name => row.querySelector(`[data-field="${name}"]`);
-    field('activation').textContent = current ? ({active: 'Active', pending: 'Pending activation', unavailable: 'Unavailable'}[state.activation] || 'Unknown') : 'Unavailable — cannot check';
-    const observed = state.observed;
-    const fresh = current && observed.state === 'fresh';
-    const power = observed.value === true ? 'ON' : observed.value === false ? 'OFF' : null;
-    field('observed').textContent = fresh && power ? `${power} — fresh report, received ${localTime(observed.received_at)}` :
-      power ? `${power} — last reported, stale; received ${localTime(observed.received_at)}` : 'Unknown — no observed state available';
-    field('observed').className = fresh ? 'actuator-fresh' : 'actuator-uncertain';
-    const sync = {synced: 'Synced — applied state delivered to Environment', pending: 'Pending — applied state awaiting Environment', unknown: 'Unknown — no delivery confirmation'};
-    field('environment').textContent = fresh ? (sync[observed.environment_sync] || sync.unknown) : 'Unknown — waiting for a fresh actuator report';
-    const command = state.command;
-    const pending = requests.get(state.device_id);
-    const labels = {
-      pending: 'Pending — waiting for the actuator to report application',
-      observed: 'Observed — actuator reported the requested state',
-      publication_failed: 'Publication failed — command delivery was not confirmed',
-      timed_out: 'Timed out — no matching report arrived within 10 seconds',
-    };
-    field('command').textContent = pending ? (pending.command_id ? 'Command accepted — waiting for an actuator report' : 'Sending command — awaiting server response') :
-      command ? `${command.value ? 'ON' : 'OFF'} requested: ${labels[command.state] || 'Unknown result'}${current ? '' : ' (last checked; current result unavailable)'}` : 'No command requested';
-    field('message').textContent = messages.get(state.device_id) || '';
-    const disabled = !current || state.activation !== 'active' || Boolean(pending) || command?.state === 'pending';
-    row.querySelectorAll('button').forEach(button => { button.disabled = disabled; });
-  }
-  table.hidden = states.length === 0;
-  empty.hidden = !current || states.length !== 0;
 }
 
-async function refresh() {
-  if (refreshing) return;
-  refreshing = true;
-  const requestsAtStart = new Map(requests);
-  try {
-    const data = await request('/actuators');
-    if (!Array.isArray(data?.actuators)) throw new Error('Unexpected actuator response.');
-    states = data.actuators;
-    current = true;
-    for (const state of states) {
-      const pending = requests.get(state.device_id);
-      // A read begun after acceptance is authoritative, including after a
-      // backend restart clears its volatile command history.
-      if (pending?.command_id && requestsAtStart.get(state.device_id) === pending) requests.delete(state.device_id);
+function renderActuator(card, actuator) {
+    const observed = actuator.observed;
+    const report = observed?.report;
+    const command = actuator.command;
+
+    const freshness = observed?.state ?? 'unknown';
+
+    setField(
+        card,
+        'observed',
+        report
+            ? `Reported state: ${report.reported_state} (${freshness})`
+            : 'Reported state: Unknown'
+    );
+
+    setField(
+        card,
+        'report-id',
+        report ? `Report event ID: ${report.event_id}` : ''
+    );
+
+    setField(
+        card,
+        'source-command-id',
+        report
+            ? `Source command ID: ${report.command_event_id ?? 'None'}`
+            : ''
+    );
+
+    setField(
+        card,
+        'effect',
+        report
+            ? `Simulated effect: ${report.simulated_effect ?? 'Unknown'}`
+            : ''
+    );
+
+    setField(
+        card,
+        'command',
+        command
+            ? `Latest command: ${command.command} (${command.state})`
+            : 'Latest command: None'
+    );
+
+    setField(
+        card,
+        'command-id',
+        command
+            ? `Command event ID: ${command.command_event_id}`
+            : ''
+    );
+
+    card.querySelector('[data-field="observed"]').className =
+        freshness === 'fresh'
+            ? 'actuator-fresh'
+            : 'actuator-uncertain';
+}
+
+async function refreshActuators() {
+   while (refreshing) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+}
+
+    refreshing = true;
+
+    try {
+        const response = await fetch('/api/v1/actuators', {
+            cache: 'no-store',
+signal: AbortSignal.timeout(5000),
+        });
+
+        if (!response.ok) {
+            throw new Error('Unavailable');
+        }
+
+        const data = await response.json();
+
+        latest.clear();
+
+        for (const actuator of data.actuators) {
+            if (actuator.device_id !== 'SHOP-01') continue;
+
+            const card = cards.get(actuator.actuator);
+
+            if (!card) continue;
+
+            latest.set(actuator.actuator, actuator);
+            renderActuator(card, actuator);
+        }
+
+        for (const [name, card] of cards) {
+            if (!latest.has(name)) {
+                renderActuator(card, {});
+            }
+        }
+
+        available = true;
+        errorBox.textContent = '';
+
+    } catch {
+        available = false;
+        latest.clear();
+
+        errorBox.textContent =
+            'Actuator states are temporarily unavailable.';
+
+        for (const card of cards.values()) {
+            renderActuator(card, {});
+        }
+
+    } finally {
+        refreshing = false;
+        updateButtons();
     }
-    error.textContent = '';
-  } catch (failure) {
-    current = false;
-    error.textContent = `Could not refresh actuators: ${failure.message} Controls are unavailable; any values shown are historical. Retrying every 2 seconds.`;
-  } finally {
-    refreshing = false;
-    render();
-  }
 }
 
-rows.addEventListener('click', async event => {
-  const button = event.target.closest('button[data-power]');
-  if (!button || button.disabled) return;
-  const deviceId = button.closest('tr').dataset.deviceId;
-  const state = states.find(item => item.device_id === deviceId);
-  if (!current || state?.activation !== 'active' || requests.has(deviceId) || state.command?.state === 'pending') return;
-  const value = button.dataset.power === 'on';
-  requests.set(deviceId, {});
-  messages.delete(deviceId);
-  render();
-  try {
-    const data = await request(`/actuators/${encodeURIComponent(deviceId)}/commands`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({command: 'set_power', value}),
+function commandError(status) {
+    switch (status) {
+        case 401:
+            return 'Command refused: missing or invalid operator token.';
+        case 403:
+            return 'Command refused: operator permission required.';
+        case 409:
+            return 'Command conflict. Check the latest command state.';
+        case 503:
+            return 'Command service is temporarily unavailable.';
+        default:
+            return 'Command could not be accepted.';
+    }
+}
+
+async function sendCommand(name, card, command) {
+    const token = tokenInput.value.trim();
+
+    if (!token) {
+        setField(card, 'message', 'Operator token required.');
+        return;
+    }
+
+    if (requests.has(name) || !available) return;
+
+    requests.add(name);
+    updateButtons();
+
+    setField(card, 'message', 'Sending command...');
+
+    try {
+        const response = await fetch(
+            '/api/v1/actuators/SHOP-01/commands',
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ command }),
+signal: AbortSignal.timeout(5000)
+            }
+        );
+
+        if (!response.ok) {
+            setField(card, 'message', commandError(response.status));
+            return;
+        }
+
+        const result = await response.json();
+
+        setField(
+            card,
+            'message',
+            `Command accepted: ${result.command_event_id}. ` +
+            'Check the reported state for confirmation.'
+        );
+
+        await refreshActuators();
+
+    } catch {
+        setField(
+            card,
+            'message',
+            'Command result unavailable. Check the reported state before retrying.'
+        );
+
+    } finally {
+        requests.delete(name);
+        updateButtons();
+    }
+}
+
+for (const [name, card] of cards) {
+    const button = card.querySelector('[data-command]');
+
+    button.addEventListener('click', () => {
+        sendCommand(name, card, button.dataset.command);
     });
-    if (data?.state !== 'pending' || typeof data.command_id !== 'string') throw new Error('Unexpected command response.');
-    // A publish response never updates the observed ON/OFF value.
-    requests.set(deviceId, {command_id: data.command_id});
-    messages.set(deviceId, `${value ? 'ON' : 'OFF'} request accepted. The observed state is reported separately.`);
-  } catch (failure) {
-    requests.delete(deviceId);
-    messages.set(deviceId, failure.code === 'command_pending' ? 'Another command is already pending. Waiting for its result.' : `Command could not be confirmed: ${failure.message} Check the observed state and latest command before retrying.`);
-    current = false;
-  } finally {
-    render();
-    await refresh();
-  }
+}
+
+tokenInput.addEventListener('input', updateButtons);
+
+clearToken.addEventListener('click', () => {
+    tokenInput.value = '';
+    updateButtons();
 });
 
-refresh();
-setInterval(refresh, 2000);
+updateButtons();
+refreshActuators();
+
+setInterval(() => {
+    if (!refreshing) {
+        refreshActuators();
+    }
+}, 2000);

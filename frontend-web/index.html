@@ -87,31 +87,103 @@
             <h2 id="actuators-title">Actuator controls</h2>
 
             <p>
-                Register an actuator and wait for Gateway activation
-                before sending commands.
+                Send authorized commands to SHOP-01 and monitor
+                independently reported actuator states.
             </p>
 
-            <p id="actuator-empty" hidden>
-                No actuators are registered.
-            </p>
+            <div class="operator-auth">
+                <label for="operator-token">Operator token</label>
+
+                <input
+                    id="operator-token"
+                    type="password"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="Enter operator token"
+                >
+
+                <button id="clear-token" type="button">
+                    Clear token
+                </button>
+
+                <p>
+                    The token is not saved by the application.
+                    Commands require backend authorization.
+                </p>
+            </div>
 
             <p id="actuator-error" role="alert"></p>
 
-            <div class="table-wrap">
-                <table id="actuator-table" hidden>
-                    <caption>Registered actuators</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">Device</th>
-                            <th scope="col">Gateway activation</th>
-                            <th scope="col">Observed state</th>
-                            <th scope="col">Environment simulation</th>
-                            <th scope="col">Latest command</th>
-                            <th scope="col">Manual control</th>
-                        </tr>
-                    </thead>
-                    <tbody id="actuator-rows"></tbody>
-                </table>
+            <div id="actuator-cards" class="grid shop-actuators">
+
+                <article data-actuator="camera shutter">
+                    <h3>Camera shutter</h3>
+                    <p data-field="observed">Reported state: Unknown</p>
+                    <p data-field="report-id"></p>
+                    <p data-field="source-command-id"></p>
+                    <p data-field="effect"></p>
+                    <p data-field="command">Latest command: None</p>
+                    <p data-field="command-id"></p>
+
+                    <button type="button"
+                            data-command="close shutter" disabled>
+                        Close shutter
+                    </button>
+
+                    <p data-field="message" role="status"></p>
+                </article>
+
+                <article data-actuator="product display">
+                    <h3>Product display</h3>
+                    <p data-field="observed">Reported state: Unknown</p>
+                    <p data-field="report-id"></p>
+                    <p data-field="source-command-id"></p>
+                    <p data-field="effect"></p>
+                    <p data-field="command">Latest command: None</p>
+                    <p data-field="command-id"></p>
+
+                    <button type="button"
+                            data-command="show P-01" disabled>
+                        Show P-01
+                    </button>
+
+                    <p data-field="message" role="status"></p>
+                </article>
+
+                <article data-actuator="shelf indicator">
+                    <h3>Shelf indicator</h3>
+                    <p data-field="observed">Reported state: Unknown</p>
+                    <p data-field="report-id"></p>
+                    <p data-field="source-command-id"></p>
+                    <p data-field="effect"></p>
+                    <p data-field="command">Latest command: None</p>
+                    <p data-field="command-id"></p>
+
+                    <button type="button"
+                            data-command="turn indicator on" disabled>
+                        Turn indicator on
+                    </button>
+
+                    <p data-field="message" role="status"></p>
+                </article>
+
+                <article data-actuator="entrance display">
+                    <h3>Entrance display</h3>
+                    <p data-field="observed">Reported state: Unknown</p>
+                    <p data-field="report-id"></p>
+                    <p data-field="source-command-id"></p>
+                    <p data-field="effect"></p>
+                    <p data-field="command">Latest command: None</p>
+                    <p data-field="command-id"></p>
+
+                    <button type="button"
+                            data-command="show full" disabled>
+                        Show full
+                    </button>
+
+                    <p data-field="message" role="status"></p>
+                </article>
+
             </div>
         </section>
     </main>
