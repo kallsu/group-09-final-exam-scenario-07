@@ -136,3 +136,56 @@ test('trace outcomes include suppressed', async () => {
   const html = await readFile(new URL('../frontend-web/traces.html', import.meta.url), 'utf8');
   assert.match(html, /<option>suppressed<\/option>/);
 });
+
+test('HTTP helper preserves service unavailable status', async () => {
+  const {get} = await import('../frontend-web/scripts/http.js');
+  const originalFetch = globalThis.fetch;
+
+  try {
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({
+        error: {
+          message: 'Service temporarily unavailable.'
+        }
+      })
+    });
+
+    await assert.rejects(
+      () => get('/telemetry/latest', {device_id: 'SHOP-01'}),
+      error => {
+        assert.equal(error.status, 503);
+        assert.equal(error.message, 'Service temporarily unavailable.');
+        return true;
+      }
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('dashboard handles telemetry read outages safely', async () => {
+  const js = await readFile(
+    new URL('../frontend-web/scripts/telemetry.js', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(js, /error\.status === 503/);
+  assert.ok(js.includes('Reading unavailable.'));
+  assert.ok(js.includes('Telemetry service temporarily unavailable (HTTP 503).'));
+  assert.ok(js.includes('Event lookup temporarily unavailable (HTTP 503).'));
+  assert.ok(js.includes('setInterval(refresh, REFRESH_MS)'));
+});
+
+test('frontend static assets require cache revalidation', async () => {
+  const config = await readFile(
+    new URL('../frontend-web/nginx.conf', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(
+    config,
+    /location\s+\/\s*\{[^}]*add_header\s+Cache-Control\s+"no-cache";/
+  );
+});

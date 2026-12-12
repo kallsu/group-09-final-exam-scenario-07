@@ -85,22 +85,30 @@ async function refresh() {
       );
 
       setIfChanged(
-        document.querySelector(`#${field}`), 'innerHTML', renderReading(reading)
+        document.querySelector(`#${field}`),
+        'innerHTML',
+        renderReading(reading)
       );
     }
 
     setIfChanged(state, 'textContent', data.items.length
       ? 'Showing latest stored SHOP-01 readings, updated every 5 seconds.'
       : 'No SHOP-01 readings available.');
-  } catch {
+  } catch (error) {
     for (const [field] of fields) {
       setIfChanged(
-        document.querySelector(`#${field}`), 'textContent', 'Reading unavailable.'
+        document.querySelector(`#${field}`),
+        'textContent',
+        'Reading unavailable.'
       );
     }
 
     setIfChanged(
-      state, 'textContent', 'Unable to load telemetry. Trying again every 5 seconds.'
+      state,
+      'textContent',
+      error.status === 503
+        ? 'Telemetry service temporarily unavailable (HTTP 503). Retrying automatically.'
+        : 'Unable to load telemetry. Trying again every 5 seconds.'
     );
   } finally {
     refreshing = false;
@@ -137,8 +145,10 @@ async function searchEvent(event) {
         ${renderReading(reading)}
       </article>
     `).join('');
-  } catch {
-    result.textContent = 'Unable to retrieve the event. Please try again.';
+  } catch (error) {
+    result.textContent = error.status === 503
+      ? 'Event lookup temporarily unavailable (HTTP 503). Please retry after service recovery.'
+      : 'Unable to retrieve the event. Please try again.';
   }
 }
 
