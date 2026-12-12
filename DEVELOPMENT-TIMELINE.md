@@ -50,7 +50,7 @@ PRs in the same wave can be developed in parallel. Merge them one at a time in t
 | 4 | 19 | Juji | BMK | Move the CI runtime probes, `group.yml` and stack tests from Lesson 11 to SHOP-01 | 07, 11 | `python tools/project.py runtime` passes locally | ✅ GitHub #29 |
 | 5 | 20 | Raymond | Juji | Dashboard controls and reported state for all four actuators (C01, C02, C03, C04, C22) | 13, 16, 17 | Operator sends each command from the phone view and sees the matching reported state; refused without a token | ⬜ |
 | 5 | 21 | Raymond | Juji | C26 / F-04: safe response when SQL cannot be read | 11, 16 | API returns 503 with no internal details, dashboard shows a safe message, and the same event is readable after restart | ⬜ |
-| 5 | 22 | Juji | BMK | README: clean start, inspection, commands, reset and F-01 to F-04 runbook; full C20 trace | 12, 14, 15, 18, 19, 20, 21 | Two clean starts in a row work from the README alone; C20 and F-01 to F-04 reproduced by someone other than the author | ⬜ |
+| 5 | 22 | Juji | Timila | README: clean start, inspection, commands, reset and F-01 to F-04 runbook; full C20 trace | 12, 14, 15, 18, 19, 20, 21 | Two clean starts in a row work from the README alone; C20 and F-01 to F-04 reproduced by someone other than the author | 🟡 draft GitHub #32; dashboard parts wait for 16, 20, 21 |
 | 6 | 23 (push) | BMK | In 27 | Evidence: own AI-use and reflection files; F-01 in `debugging.yml`; US-02 and US-05 drafts | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
 | 6 | 24 (push) | Timila | In 27 | Evidence: own AI-use and reflection files; F-02; US-06 draft | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
 | 6 | 25 (push) | Earn | In 27 | Evidence: own AI-use and reflection files; F-03 (X25 live run); US-03 draft and C09 part of US-02 | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
@@ -127,7 +127,7 @@ flowchart TD
     classDef merged fill:#d1fae5,stroke:#059669,color:#064e3b
     classDef ready fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     class P,R1,T2,T3,J4,E5,J6,T14,E10,J12,T8,T9,B7,B13,J18,R11,E15,R17,J19 merged
-    class R16 ready
+    class R16,J22 ready
 ```
 
 Green is merged, blue has every required PR merged. Steps 23 to 26 are pushes, not PRs.
@@ -368,3 +368,5 @@ I am <name>, owner of <W#> in the plan above. My task now: planned PR or step <n
 | 2026-12-12 | This file is now in the repository, for everyone to pull. Timila took over 17 from Raymond and opened GitHub #31. |
 | 2026-12-12 | GitHub #31 (17), #28 (15) and #29 (19) merged; `main` at `455c0f6`, the same code I tested before the merges: 212 run, 0 failures, 2 skipped with a test database. Live: close shutter by the operator API, no token in the next 70 s, X01, X05 and the command leave no rows. The documented reset (stop sensors, `s07 reset --yes`, restart environment and backend, start sensors) reopens the shutter, tokens flow again, and a second command closes it. Open: `token_expired` was not added in #28, so it moves to 16. |
 | 2026-12-12 | Issues #13 (C01) and #14 (C22) closed after the live test. #26 closed with #28. Only #15 (C05) is open: the dashboard still has to show X05 as `suppressed` (16). |
+| 2026-12-12 | 22 built locally, except the dashboard parts. The new README replaces the per-PR notes, and `s07 inject --value` sends the values next to a limit (D-506). I ran the README's own commands twice from a clean start: every case except C30, and F-01 to F-04 twice in each run, gave the documented result. 216 run, 0 failures, 2 skipped with a test database. The API side of F-04 already works (safe 503, then the same event is readable), so 21 mostly needs the dashboard message. Someone other than Juji still has to repeat the runbook, and the public-broker section is untested. |
+| 2026-12-12 | Opened GitHub #32 (22) as a draft, reviewer Timila (instead of BMK). Timila can already repeat C20 and F-01 to F-04 from its README. |
