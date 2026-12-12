@@ -264,6 +264,58 @@ class PostgresProductTests(unittest.TestCase):
                                               "rejected", "shelf_weight requires a finite number")] * 2)
         self.assertEqual(self.counts(), (1, 1))
 
+    def test_x01_x05_suppression_is_durable_token_free_and_scoped_resettable(self):
+        from queue import Queue
+        from subscriber import Subscriber
+        sys.path.insert(0, str(ROOT / "tools"))
+        from s07 import cli
+        scenario = cli.load_scenario()
+        queue = Queue()
+        with patch.dict(os.environ, {"PUBLIC_MQTT_RUN_ID": self.event.run_id}):
+            subscriber = Subscriber("host", 1883, queue, self.store, EventTransformer(), 1, 1)
+        # Keep a real row in another scope to prove reset isolation.
+        other = EventTransformer().transform({**self.event.raw_event,
+            "event_id": "other-product", "run_id": "another-run"})
+        self.store.insert_raw(other)
+        self.store.insert_typed(other)
+        with self.assertLogs("ingestion", level="INFO") as logs:
+            for ref in ("X01", "X05"):
+                topic, raw = cli.build_message(cli.resolve_fixtures(ref, scenario)[0], self.event.run_id)
+                subscriber.on_message(None, None, SimpleNamespace(topic=topic, payload=json.dumps(raw).encode()))
+        self.assertTrue(queue.empty())
+        self.assertEqual(self.counts(), (1, 1))
+        with self.pool.connection() as conn:
+            rows = conn.execute("SELECT event_id,stage,outcome FROM ingestion_trace_events WHERE stage='token_suppressed' ORDER BY event_id").fetchall()
+            self.assertEqual(rows, [("s07-event-01", "token_suppressed", "suppressed"),
+                                    ("s07-rule-05", "token_suppressed", "suppressed")])
+            for table in ("raw_events", "telemetry_events", "ingestion_trace_events"):
+                contents = conn.execute(sql.SQL("SELECT row_to_json(t)::text FROM {} t").format(sql.Identifier(table))).fetchall()
+                self.assertNotIn("synthetic-token-A", str(contents))
+        self.assertNotIn("synthetic-token-A", "\n".join(logs.output))
+        def connect():
+            return psycopg.connect(self.url, options=f"-c search_path={self.schema}")
+        deleted = cli.reset(self.event.run_id, connect)
+        self.assertEqual(deleted["ingestion_trace_events"], 6)
+        self.assertEqual(self.counts(), (1, 1))
+
+    def test_suppression_trace_upgrade_preserves_existing_data_and_is_repeatable(self):
+        self.store.insert_raw(self.event)
+        with self.pool.connection() as conn:
+            # Restore the old constraints to exercise the real upgrade boundary.
+            conn.execute("ALTER TABLE ingestion_trace_events DROP CONSTRAINT ingestion_trace_events_stage_check")
+            conn.execute("ALTER TABLE ingestion_trace_events ADD CONSTRAINT ingestion_trace_events_stage_check CHECK (stage <> 'token_suppressed')")
+            conn.execute("ALTER TABLE ingestion_trace_events DROP CONSTRAINT ingestion_trace_events_outcome_check")
+            conn.execute("ALTER TABLE ingestion_trace_events ADD CONSTRAINT ingestion_trace_events_outcome_check CHECK (outcome <> 'suppressed')")
+        with psycopg.connect(self.url, autocommit=True, options=f"-c search_path={self.schema}") as conn:
+            for _ in range(2):
+                conn.execute((ROOT / "database/c05-token-suppression.sql").read_text())
+        trace = MessageTrace(self.event.event_id, None, self.event.device_id, self.event.run_id)
+        trace.record(self.store, "token_suppressed", "suppressed")
+        self.assertEqual(self.counts(), (1, 0))
+        with self.pool.connection() as conn:
+            self.assertEqual(conn.execute("SELECT stage,outcome FROM ingestion_trace_events").fetchall(),
+                             [("token_suppressed", "suppressed")])
+
 
 if __name__ == "__main__":
     unittest.main()

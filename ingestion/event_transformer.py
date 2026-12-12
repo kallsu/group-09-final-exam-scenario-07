@@ -32,14 +32,38 @@ class EventTransformer:
             pass
         raise ValueError("timestamp requires ISO-8601 UTC or a non-negative Unix integer")
 
-    def validate(self, raw):
-        """Validate before raw acceptance; errors never echo payload values."""
+    def validate_envelope(self, raw):
+        """Validate identity/time/permission without inspecting token contents."""
         if not isinstance(raw, dict):
             raise ValueError("Expected a telemetry object")
         for field in ("event_id", "run_id", "device_id"):
             if not safe_id(raw.get(field)):
                 raise ValueError(f"{field} requires 1-64 letters, digits or dashes")
         self.timestamp(raw.get("timestamp"))
+        if "collection_allowed" in raw and type(raw["collection_allowed"]) is not bool:
+            raise ValueError("collection_allowed requires a Boolean")
+
+    def prepare(self, raw):
+        """Return sanitized ordinary telemetry, or None for a suppressed token.
+
+        The subscriber checks MQTT scope before calling this method. Allowed
+        token-only input remains fail-closed until W3 provides its dedicated path.
+        """
+        self.validate_envelope(raw)
+        field = raw.get("sensor_field")
+        token_only = field == "feature_token" or ("sensor_field" not in raw and "feature_token" in raw)
+        if token_only:
+            if raw.get("collection_allowed") is False:
+                return None
+            if "collection_allowed" not in raw:
+                raise ValueError("Token input requires collection_allowed")
+            raise ValueError("Allowed token processing awaits W3 integration")
+        self.validate(raw)
+        return {key: value for key, value in raw.items() if key in TELEMETRY_FIELDS}
+
+    def validate(self, raw):
+        """Validate ordinary readings; errors never echo payload values."""
+        self.validate_envelope(raw)
         field, value = raw.get("sensor_field"), raw.get("value")
         if field == "product_code":
             if not isinstance(value, str) or not value.strip():
@@ -53,8 +77,6 @@ class EventTransformer:
             raise ValueError("sensor_field is not supported")
         if not isinstance(raw.get("unit"), str) or not raw["unit"].strip():
             raise ValueError("unit requires a non-empty string")
-        if "collection_allowed" in raw and type(raw["collection_allowed"]) is not bool:
-            raise ValueError("collection_allowed requires a Boolean")
 
     def transform(self, raw):
         self.validate(raw)

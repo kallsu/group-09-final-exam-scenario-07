@@ -242,6 +242,83 @@ class ProductIngestionTests(unittest.TestCase):
         self.assertNotIn("synthetic-secret", json.dumps(self.store.stages, default=str))
 
 
+class TokenSuppressionTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(__file__).resolve().parents[1]
+        sys.path.insert(0, str(root / "tools"))
+        from s07 import cli
+        self.cli = cli
+        self.scenario = cli.load_scenario()
+        self.run_id = "token-test-run"
+        self.queue, self.store = Queue(), MemoryStore()
+        self.transformer = EventTransformer()
+        with patch.dict(os.environ, {"PUBLIC_MQTT_RUN_ID": self.run_id}):
+            self.subscriber = Subscriber("host", 1883, self.queue, self.store, self.transformer, 1, 1)
+
+    def fixture(self, ref):
+        fixture = self.cli.resolve_fixtures(ref, self.scenario)[0]
+        return self.cli.build_message(fixture, self.run_id)
+
+    def test_exact_x01_and_x05_cli_payloads_are_suppressed_without_queue_or_data_writes(self):
+        for ref in ("X01", "X05"):
+            topic, raw = self.fixture(ref)
+            original = json.dumps(raw, sort_keys=True)
+            with self.subTest(ref=ref), patch.object(self.store, "insert_raw") as raw_insert, \
+                 patch.object(self.store, "insert_typed") as typed_insert:
+                self.subscriber.on_message(None, None, message(topic, raw))
+                raw_insert.assert_not_called()
+                typed_insert.assert_not_called()
+            self.assertTrue(self.queue.empty())
+            row = self.store.stages[-1]
+            self.assertEqual((row["stage"], row["outcome"]), ("token_suppressed", "suppressed"))
+            self.assertEqual((row["event_id"], row["run_id"], row["device_id"]),
+                             (raw["event_id"], self.run_id, "SHOP-01"))
+            self.assertIsNone(row["error_message"])
+            self.assertNotIn("synthetic-token-A", json.dumps(self.store.stages, default=str))
+            self.assertEqual(json.dumps(raw, sort_keys=True), original)
+
+    def test_invalid_envelope_permission_and_scope_cannot_claim_suppression(self):
+        topic, source = self.fixture("X05")
+        variants = [{**source, "timestamp": "bad"}, {**source, "event_id": "not/safe"},
+                    {**source, "run_id": "another-run"}, {**source, "collection_allowed": "false"},
+                    {**source, "collection_allowed": 0},
+                    {**source, "sensor_field": None}, {**source, "sensor_field": "unknown"},
+                    {key: value for key, value in source.items() if key != "run_id"}]
+        for raw in variants:
+            self.subscriber.on_message(None, None, message(topic, raw))
+            self.assertEqual(self.store.stages[-1]["stage"], "message_rejected")
+        self.subscriber.on_message(None, None, message(topic.replace("SHOP-01", "SHOP-02"), source))
+        self.assertEqual(self.store.stages[-1]["stage"], "message_rejected")
+        self.assertNotIn("token_suppressed", [row["stage"] for row in self.store.stages])
+        self.assertTrue(self.queue.empty())
+
+    def test_allowed_or_missing_permission_token_input_waits_for_w3_without_storage(self):
+        for ref in ("X01", "X05"):
+            topic, source = self.fixture(ref)
+            for permission in (True, None):
+                raw = {**source, "collection_allowed": permission}
+                if permission is None:
+                    del raw["collection_allowed"]
+                self.subscriber.on_message(None, None, message(topic, raw))
+                self.assertEqual(self.store.stages[-1]["stage"], "message_rejected")
+        self.assertTrue(self.queue.empty())
+        self.assertNotIn("synthetic-token-A", json.dumps(self.store.stages, default=str))
+
+    def test_mixed_reading_is_sanitized_before_queue_and_still_stored(self):
+        topic, source = self.fixture("X02")
+        raw = {**source, "collection_allowed": False, "feature_token": "synthetic-token-A",
+               "extra": {"feature_token": "synthetic-token-A"}}
+        self.subscriber.on_message(None, None, message(topic, raw))
+        prepared, trace = self.queue.get_nowait()
+        self.assertNotIn("synthetic-token-A", json.dumps(prepared))
+        self.assertNotIn("feature_token", prepared)
+        self.assertIsNot(prepared, raw)
+        self.assertEqual(raw["feature_token"], "synthetic-token-A")
+        Worker(self.queue, self.store, self.transformer).process(prepared, trace)
+        self.assertEqual(self.store.events[raw["event_id"]].string_value, "P-01")
+        self.assertNotIn("synthetic-token-A", json.dumps(self.store.raw_events[raw["event_id"]].raw_event))
+
+
 class NumericValidationTests(unittest.TestCase):
     def setUp(self):
         cases = json.loads((Path(__file__).resolve().parents[1] / "fixtures/scenario-cases.yml").read_text(encoding="utf-8"))

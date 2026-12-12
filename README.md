@@ -18,6 +18,68 @@ The frontend check is now `node --test tests/test_frontend_smoke.mjs`.
 Authentication checks use `python -m unittest discover -s tests -p test_identity.py -v`;
 set `IDENTITY_TEST_DATABASE_URL` only to a disposable database for the SQL check.
 
+## Token suppression at ingestion (planned PR 09)
+
+D-013/D-203 handle both X01 (`sensor_field=feature_token`, token in `value`)
+and X05 (top-level `feature_token`, no ordinary sensor field). After validating
+the envelope and matching MQTT scope, `collection_allowed=false` on token-only
+input records `token_suppressed` / `suppressed` and returns before queueing.
+No raw or telemetry row is created. The trace retains identifiers, not the token.
+Ordinary supported readings have extra tokens/fields removed before queueing and
+continue through raw and typed persistence. Input objects are not modified.
+
+Apply the trace upgrade to an existing S07 database **before deploying PR 09**:
+
+```powershell
+Get-Content database/c05-token-suppression.sql -Raw | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U telemetry -d telemetry
+```
+
+New databases use `database/init.sql`. The upgrade is transactional, repeatable,
+and preserves event data. It expects the standard S07 trace constraint names;
+pause publishers and use a maintenance window for the constraint update.
+Do not remove existing database volumes to apply it.
+
+Using only synthetic fixtures, run against the current stack's scoped run:
+
+```sh
+docker compose exec backend python -m s07 reset --yes
+docker compose exec backend python -m s07 inject X01
+docker compose exec backend python -m s07 inject X05
+```
+
+The existing CLI keeps both token formats and changes only the run ID. It prints
+event IDs/topics, not payloads. This intentionally exercises ingestion policy
+even though a real device should suppress forbidden tokens before publishing.
+In PostgreSQL, replace `<live-run>` with `s07 run-id` output:
+
+```sql
+SELECT event_id, stage, outcome, error_message, details
+FROM ingestion_trace_events WHERE run_id='<live-run>'
+AND event_id IN ('s07-event-01','s07-rule-05') ORDER BY occurred_at, trace_event_id;
+SELECT event_id FROM raw_events WHERE run_id='<live-run>'
+AND event_id IN ('s07-event-01','s07-rule-05');
+SELECT event_id FROM telemetry_events WHERE run_id='<live-run>'
+AND event_id IN ('s07-event-01','s07-rule-05');
+```
+
+Expect a suppression trace for each ID and no rows in the two data queries.
+Inspect ingestion logs for absence of the synthetic token. `s07 reset --yes`
+clears this run's traces; other runs must remain intact. A separate MQTT observer
+can confirm publication; its synthetic test capture is distinct from service logs.
+
+W3 handoff: `EventTransformer.prepare(raw)` returns sanitized ordinary telemetry
+or `None` for forbidden token-only input; the subscriber checks topic scope first.
+Allowed token-only input and token-only input with missing permission remain
+rejected without storage until W3's planned PR 15 provides the dedicated path.
+Extra tokens on ordinary readings are still discarded even when allowed.
+W3 must keep both token encodings out of ordinary raw/telemetry/log data when
+adding the dedicated store. Missing permission must not silently grant collection.
+W4's trace API still uses legacy UUID/event-stage filters; its read-API work must
+accept safe string event IDs plus `token_suppressed` / `suppressed` filters.
+Use the SQL inspection above until that API handoff is implemented.
+This PR does not execute X01's `close shutter` field: shutter control and state
+verification belong to W1/W4. No C01 end-to-end completion is claimed here.
+
 ## C21 numeric rejection (W2)
 
 D-200 assigns one shared validator to W2. X21 (s07-bad-01) and X25
