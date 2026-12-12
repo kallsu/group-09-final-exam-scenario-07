@@ -2,7 +2,7 @@
 
 **Project:** Group 09 · Scenario S07 "AWS Shop"
 **Team:** Juji (W5/6, integrator), Timila (W2, co-integrator), BMK (W1), Earn (W3), Raymond (W4)
-**Last updated:** 2026-12-12. 23 of 24 planned PRs are merged. Steps 23 to 26 are pushes to the shared `evidence` branch, not PRs.
+**Last updated:** 2026-12-13. 23 of 24 planned PRs are merged. Steps 23 to 26 are pushes to the shared `evidence` branch, not PRs.
 
 > **Shared copy.** This file is in the repository. Delete any older copy you have, then run `git pull`. Only Juji edits it, so it never conflicts; tell Juji what to change.
 >
@@ -52,7 +52,7 @@ PRs in the same wave can be developed in parallel. Merge them one at a time in t
 | 5 | 21 | Raymond | Juji | C26 / F-04: safe response when SQL cannot be read | 11, 16 | API returns 503 with no internal details, dashboard shows a safe message, and the same event is readable after restart | ✅ GitHub #36 |
 | 5 | 22 | Juji | Timila | README: clean start, inspection, commands, reset and F-01 to F-04 runbook; full C20 trace | 12, 14, 15, 18, 19, 20, 21 | Two clean starts in a row work from the README alone; C20 and F-01 to F-04 reproduced by someone other than the author | ✅ GitHub #32; public-broker test skipped while `test.mosquitto.org` is down |
 | 6 | 23 (push) | BMK | In 27 | Evidence: own AI-use and reflection files; F-01 in `debugging.yml`; US-02 and US-05 drafts | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | 🔵 can start now |
-| 6 | 24 (push) | Timila | In 27 | Evidence: own AI-use and reflection files; F-02; US-06 draft | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | 🔵 can start now |
+| 6 | 24 (push) | Timila | In 27 | Evidence: own AI-use and reflection files; F-02; US-06 draft | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | 🟡 AI-use, reflection and F-02 pushed (`0ccfebf`); US-06 draft to come |
 | 6 | 25 (push) | Earn | In 27 | Evidence: own AI-use and reflection files; F-03 (X25 live run); US-03 draft and C09 part of US-02 | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | 🔵 can start now |
 | 6 | 26 (push) | Raymond | In 27 | Evidence: own AI-use and reflection files; F-04; US-04 draft | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | 🔵 can start now |
 | 6 | 27 | Juji | BMK, Timila | The one evidence PR, `evidence` → `main`: all evidence from 23 to 26, own files, US-01 and US-07, `group-answer.yml`, C30 stopwatch and `cost-benefit.yml` | 16, 22; steps 23 to 26 pushed | Everyone has checked their own entries; `python tools/project.py check` passes; "Check project" is green for the first time; merged with a merge commit, not a squash | ⬜ |
@@ -313,7 +313,7 @@ git push
 
 - Evidence is YAML only: no Markdown, TXT or screenshots in `evidence/`. Each text field is at most 3000 characters, and student IDs are quoted strings.
 - AI-use files are written at the end, not in each PR. Keep private notes as you go of each material AI interaction: tool, purpose, prompt summary, adopted / adapted / rejected, and how you checked it.
-- Give AI tools synthetic data only, never credentials or personal data. Keep the professor's written permission for using agents.
+- Give AI tools synthetic data only, never credentials or personal data.
 
 ## 13. Agent start prompt
 
@@ -378,6 +378,7 @@ I am <name>, owner of <W#> in the plan above. My task now: planned PR or step <n
 | 2026-12-12 | GitHub #32 (22) at `7dae6a1`: the README now has the dashboard controls and the outage message. Timila confirmed the dashboard steps and the full build, but the first build stopped with `iot-lesson-11-simulator:local already exists`. Cause: four services saved the same image name in parallel. Now each has its own name. Five clean builds in a row passed, all README checks passed, the CI runtime step passes locally, and the suite gives 217 run, 0 failures, 2 skipped with a test database. Open: the public-broker test and the final review. |
 | 2026-12-12 | Juji opened GitHub #37 (extra, closes #15; reviewer Timila) at `b9453f5`: the gateway no longer logs the contents of invalid sensor messages, which could include a token. 214 run, 0 failures, 25 skipped. Live: X05 after `close shutter` is `suppressed`, leaves no raw, telemetry or token rows, and the token is in no service log. |
 | 2026-12-12 | GitHub #37 (extra) approved and merged by Timila at 15:40 UTC; `main` at `9facfc3`, the same code as tested. Issue #15 is closed, so no issues are open. |
-| 2026-12-12 | `test.mosquitto.org` is down; another group sees the same. Juji decided to skip the public-broker test for now, so it no longer blocks 22. README section 9 and the public-broker check from 18 are still untested. Try once more before the final submission, because staff also compare external MQTT results (RUBRIC.md, step 2). |
+| 2026-12-12 | `test.mosquitto.org` is down; two other groups see the same. Juji decided to skip the public-broker test for now, so it no longer blocks 22. README section 9 and the public-broker check from 18 are still untested. Try once more before the final submission, because staff also compare external MQTT results (RUBRIC.md, step 2). |
 | 2026-12-12 | GitHub #32 (22) approved by Timila and merged at 16:27 UTC; `main` at `f23ba49`. Timila's clean build worked on the first try, so the image-name fix is confirmed. On the merged `main`: 218 run, 0 failures, 2 skipped with a test database; frontend 14 passed; `python tools/project.py runtime` passes locally. All code is merged. The `evidence` branch is created from `main`, so 23 to 26 can start. |
 | 2026-12-13 | C30 is measured: manual log 14.9 s, dashboard 18.5 s, so the dashboard was 3.6 s slower (one operator, one timed run each, both answers correct). `evidence/cost-benefit.yml` is pushed to `evidence`. Development hours are an estimate of 12 per person; BMK, Timila, Earn and Raymond still have to confirm theirs. Juji still has to do US-01, US-07, the AI-use file, the reflection and `group-answer.yml`. |
+| 2026-12-13 | Timila pushed the AI-use record, the reflection and F-02 to `evidence` (`0ccfebf`). `debugging.yml` now exists: BMK, Earn and Raymond fill in only their own blank case (F-01, F-03, F-04), and pull right before pushing. US-06 and the drafts of US-02 to US-05 are still needed for `group-answer.yml`. US-01 and US-07 are drafted. |
