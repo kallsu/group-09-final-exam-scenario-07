@@ -76,6 +76,16 @@ class BuildMessageTests(unittest.TestCase):
             with self.assertRaises(cli.CliError, msg=bad):
                 cli.build_message(self.fixture("X20"), bad)
 
+    def test_x24_recovery_uses_fixed_fresh_id_and_timestamp(self):
+        fixture = self.fixture("X24")
+        _, payload = cli.recovery_message(fixture, RUN)
+        self.assertEqual(payload["event_id"], "s07-failure-02-fresh")
+        self.assertEqual(payload["timestamp"], "2026-11-25T12:24:01Z")
+        self.assertEqual(payload["run_id"], RUN)
+        self.assertEqual(fixture["payload"]["event_id"], "s07-failure-02")
+        with self.assertRaises(cli.CliError):
+            cli.recovery_message(self.fixture("X20"), RUN)
+
 
 class FixtureAdapterTests(unittest.TestCase):
     """D-503: X06, X07 and X08 state rule inputs; inject sends the standard envelope."""

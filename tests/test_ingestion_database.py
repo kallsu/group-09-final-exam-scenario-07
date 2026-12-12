@@ -85,8 +85,8 @@ class DatabaseBoundaryTests(unittest.TestCase):
                     trace = process_shelf_weight(store, raw)
                 self.assertEqual(trace.stages[-1]["stage"], "database_inserted")
                 self.assertEqual([action[0] for action in pool.actions],
-                                 ["begin", "execute", "commit", "begin", "execute", "commit"])
-                raw_insert, typed_insert = [action for action in pool.actions if action[0] == "execute"]
+                                 ["begin", "execute", "commit"] * 3)
+                raw_insert, consumption, typed_insert = [action for action in pool.actions if action[0] == "execute"]
                 self.assertEqual(raw_insert[2][4].obj, raw)
                 self.assertEqual(typed_insert[2][3], "shelf_weight")
                 self.assertEqual(typed_insert[2][5:], (value, None, "g", status, low_stock, None))
@@ -98,8 +98,8 @@ class DatabaseBoundaryTests(unittest.TestCase):
         self.assertEqual(pool.actions[-1], ("commit",))
         self.assertTrue(store.insert_typed(event))
         self.assertEqual([action[0] for action in pool.actions],
-                         ["begin", "execute", "commit", "begin", "execute", "commit"])
-        raw, typed = [action for action in pool.actions if action[0] == "execute"]
+                         ["begin", "execute", "commit"] * 3)
+        raw, consumption, typed = [action for action in pool.actions if action[0] == "execute"]
         self.assertNotIn(event.event_id, raw[1])
         self.assertNotIn(event.string_value, typed[1])
         self.assertEqual(raw[2][:3], (event.event_id, event.run_id, event.device_id))
@@ -113,7 +113,7 @@ class DatabaseBoundaryTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             store.insert_typed(event)
         self.assertEqual([action[0] for action in pool.actions if action[0] in ("commit", "rollback")],
-                         ["commit", "rollback"])
+                         ["commit", "commit", "rollback"])
 
     def test_same_scope_raw_duplicate_is_reported(self):
         event = fixture_event()

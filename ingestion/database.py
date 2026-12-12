@@ -43,12 +43,20 @@ class Database:
         return inserted
 
     def insert_typed(self, event):
+        # Commit consumption separately: the deliberately failed INSERT must not
+        # roll this back and accidentally re-arm the one-shot fault (D-202).
+        with self.pool.connection() as conn:
+            fault = conn.execute("""UPDATE ingestion_write_faults
+                SET state='consumed', consumed_at=clock_timestamp()
+                WHERE run_id=%s AND event_id=%s AND state='armed'
+                RETURNING event_id""", (event.run_id, event.event_id)).fetchone()
         with self.pool.connection() as conn:
             result = conn.execute("""INSERT INTO telemetry_events
                 (event_id,run_id,device_id,sensor_field,observed_at,numeric_value,string_value,unit,status,low_stock,"full")
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (event_id) DO NOTHING""",
                 (event.event_id, event.run_id, event.device_id, event.sensor_field, event.observed_at,
-                 event.numeric_value, event.string_value, event.unit, event.status, event.low_stock, event.full))
+                 event.numeric_value, event.string_value, event.unit,
+                 None if fault else event.status, event.low_stock, event.full))
             inserted = result.rowcount == 1
         return inserted

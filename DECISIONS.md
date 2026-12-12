@@ -266,6 +266,16 @@ Number ranges, so parallel PRs never collide: W1 D-100–199, W2 D-200–299, W3
 - Integration limitation: this is a new-database initializer, not a migration. Legacy gateway messages, API metric/boolean_value/raw_event queries and the CI runtime probe require their owners' updates. Compose must provide PUBLIC_MQTT_RUN_ID; the subscriber will not silently choose a public run.
 - Verified by: tests/test_broker_pipeline.py ProductIngestionTests and tests/test_ingestion_database.py; actual results recorded in the AI-use entry/PR draft, not assumed here.
 
+## D-202: Explicit run-scoped, one-shot SQL write failure for C24 / F-02
+- Status: Implemented on W2 branch, pending review. Owner: W2 / Timila. Date: 2026-12-12.
+- Context: X24 requires a failed typed write after raw acceptance, a missed failed ID after restore, and a successful fresh ID. D-009 separates raw and typed transactions; D-015 forbids automatic replay.
+- Options: Stop PostgreSQL (also loses raw/trace writes), trust a payload flag (remote input could trigger faults), or explicitly arm one local database control row.
+- Decision: `python -m s07 fault arm` inserts a control row for the live run and fixed ID `s07-failure-02`. Only local database access can arm it; fixture `write_fault` metadata has no effect. The typed writer atomically changes `armed` to `consumed` in its own committed transaction, then binds NULL to the required typed `status`, causing a real PostgreSQL NotNullViolation. The typed transaction rolls back; committed raw and the consumed marker survive. Worker records a sanitized database_write_failed trace.
+- Recovery: `fault restore` cancels any unconsumed fault and records restoration; it never retries or edits event data. Redelivery of the failed ID is a raw duplicate and remains missed. `inject X24 --recovery` uses the fixture's exact fresh_event_id and fresh_timestamp. Reset deletes only the live run's fault, trace, raw and typed rows; rearming requires reset.
+- Trade-offs: Every typed attempt adds a small committed UPDATE, even when no fault is armed. A crash after consumption but before INSERT leaves the fault consumed, consistent with at-most-once injection and no replay. Run reset is an idle-run operation, not concurrent with publishing. This is local prototype fault tooling, not an API or MQTT command.
+- Schema: New databases use init.sql; existing S07 databases must apply the additive database/c24-write-faults.sql before deploying this writer. No volumes are removed. The initializer also corrects customer_count's status literal from an embedded-quote value to plain `full`; existing databases retain their old constraint until separately migrated with W3's customer-count work.
+- Verification: Real PostgreSQL tests cover X24 failure/restore/fresh/duplicate/reset, other scopes, metadata isolation, concurrent one-shot consumption, additive upgrade, and the full status literal. Local MQTT verification uses a separate observer plus the actual subscriber, worker, CLI and PostgreSQL. Browser/API/actuator and external-broker verification are not claimed.
+
 ## D-300: The worker computes shelf status after raw persistence
 - Status: Proposed for W3 review
 - Owner: W3 / Earn. Date: 2026-12-12. Cases: C03 and C07.

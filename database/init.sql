@@ -34,6 +34,18 @@ CREATE TABLE raw_events (
 );
 CREATE INDEX ix_raw_run ON raw_events (run_id);
 
+-- Local, explicit F-02 control; payload metadata cannot arm a fault.
+-- No raw FK: a fault must be armed before the event is accepted.
+CREATE TABLE ingestion_write_faults (
+    run_id TEXT NOT NULL CHECK (run_id ~ '^[A-Za-z0-9-]{1,64}$'),
+    event_id VARCHAR(64) NOT NULL CHECK (event_id ~ '^[A-Za-z0-9-]{1,64}$'),
+    state TEXT NOT NULL CHECK (state IN ('armed','consumed','restored')),
+    armed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    consumed_at TIMESTAMPTZ,
+    restored_at TIMESTAMPTZ,
+    PRIMARY KEY (run_id, event_id)
+);
+
 CREATE TABLE telemetry_events (
     event_id VARCHAR(64) PRIMARY KEY REFERENCES raw_events(event_id),
     run_id TEXT NOT NULL,
@@ -59,7 +71,7 @@ CREATE TABLE telemetry_events (
         (sensor_field = 'customer_count' AND numeric_value IS NOT NULL AND string_value IS NULL
          AND numeric_value NOT IN ('NaN'::numeric,'Infinity'::numeric,'-Infinity'::numeric)
          AND "full" IS NOT NULL AND "full" = (numeric_value >= 10) AND low_stock IS NULL
-         AND status = CASE WHEN "full" THEN '"full"' ELSE 'normal' END)
+         AND status = CASE WHEN "full" THEN 'full' ELSE 'normal' END)
     )
 );
 CREATE INDEX ix_telemetry_run ON telemetry_events (run_id);

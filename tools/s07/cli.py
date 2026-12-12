@@ -44,7 +44,7 @@ TELEMETRY_KINDS = {"valid_telemetry", "invalid_telemetry", "recovery"}
 # Run-scoped tables, children before parents (telemetry_events references
 # raw_events). Table names are constants, never user input. W3 adds its token
 # table here when it exists (D-013b).
-RESET_TABLES = ("telemetry_events", "raw_events", "ingestion_trace_events")
+RESET_TABLES = ("telemetry_events", "raw_events", "ingestion_trace_events", "ingestion_write_faults")
 
 
 # D-503: rule fixtures -> standard envelope, keyed by the field with the reading:
@@ -138,6 +138,44 @@ def live_run_id():
     return require_safe_id(run_id, "run_id")
 
 
+def recovery_message(fixture, run_id):
+    """Publish the recovery ID/time explicitly specified by a recovery fixture."""
+    if fixture.get("kind") != "recovery":
+        raise CliError("--recovery requires a recovery fixture")
+    source = fixture["payload"]
+    if not source.get("fresh_timestamp"):
+        raise CliError("fixture has no fresh_timestamp")
+    topic, payload = build_message(fixture, run_id)
+    payload["event_id"] = require_safe_id(source.get("fresh_event_id"), "fresh_event_id")
+    payload["timestamp"] = source["fresh_timestamp"]
+    return topic, payload
+
+
+def write_fault(action, run_id, connect):
+    """Explicit local F-02 control for the fixture's fixed ID; no MQTT control."""
+    require_safe_id(run_id, "run_id")
+    event_id = "s07-failure-02"
+    with connect() as conn:
+        if action == "arm":
+            if conn.execute("SELECT 1 FROM raw_events WHERE event_id=%s", (event_id,)).fetchone():
+                raise CliError("failed event already accepted: reset this run before arming")
+            row = conn.execute("""INSERT INTO ingestion_write_faults (run_id,event_id,state)
+                VALUES (%s,%s,'armed') ON CONFLICT DO NOTHING RETURNING state""",
+                (run_id, event_id)).fetchone()
+            if not row:
+                raise CliError("fault already configured: reset this run before rearming")
+        elif action == "restore":
+            row = conn.execute("""UPDATE ingestion_write_faults
+                SET state='restored', restored_at=clock_timestamp()
+                WHERE run_id=%s AND event_id=%s RETURNING state""", (run_id, event_id)).fetchone()
+        elif action == "status":
+            row = conn.execute("SELECT state FROM ingestion_write_faults WHERE run_id=%s AND event_id=%s",
+                               (run_id, event_id)).fetchone()
+        else:
+            raise CliError("unknown fault action")
+    return row[0] if row else "absent"
+
+
 def publish(messages, run_id, host, port, repeat=1):
     import paho.mqtt.client as mqtt
 
@@ -207,11 +245,14 @@ def parser():
     inj = sub.add_parser("inject", help="publish a case's fixture(s) to the live run's telemetry topic")
     inj.add_argument("ref", help="case or fixture ID, e.g. C20 or X20")
     inj.add_argument("--fresh-event-id", action="store_true", help="append a random suffix to event_id")
+    inj.add_argument("--recovery", action="store_true", help="use the fixture's fresh_event_id and fresh_timestamp")
     inj.add_argument("--repeat", type=int, default=1, help="publish each message N times (C23 uses 2)")
     inj.add_argument("--host", default=os.getenv("PUBLIC_MQTT_HOST", "public-broker"))
     inj.add_argument("--port", type=int, default=int(os.getenv("PUBLIC_MQTT_PORT", "1883")))
     rst = sub.add_parser("reset", help="delete only the live run's rows")
     rst.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
+    fault = sub.add_parser("fault", help="local, run-scoped one-shot C24 SQL write fault")
+    fault.add_argument("action", choices=("arm", "status", "restore"))
     sub.add_parser("run-id", help="print the live run ID")
     sub.add_parser("token", help="print the operator bearer token")
     return p
@@ -229,8 +270,13 @@ def main(argv=None):
                 raise CliError("--repeat must be at least 1")
             run_id = live_run_id()
             fixtures = resolve_fixtures(args.ref, load_scenario())
-            messages = [build_message(f, run_id, args.fresh_event_id) for f in fixtures]
+            if args.recovery and args.fresh_event_id:
+                raise CliError("use either --recovery or --fresh-event-id")
+            messages = ([recovery_message(f, run_id) for f in fixtures] if args.recovery else
+                        [build_message(f, run_id, args.fresh_event_id) for f in fixtures])
             publish(messages, run_id, args.host, args.port, args.repeat)
+        elif args.command == "fault":
+            print(write_fault(args.action, live_run_id(), database_connect))
         elif args.command == "reset":
             run_id = live_run_id()
             if not args.yes and input(f"Delete all rows of run {run_id}? [y/N] ").strip().lower() != "y":
