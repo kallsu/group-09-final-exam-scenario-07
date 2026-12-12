@@ -4,11 +4,15 @@ from telemetry_event import TelemetryEvent
 
 
 def apply_rules(event: TelemetryEvent) -> TelemetryEvent:
-    """Compute the shelf-weight result for a validated, persisted raw event."""
-    if event.sensor_field != "shelf_weight":
+    """Compute the rule result for a validated, persisted numeric event."""
+    field = event.sensor_field
+    if field not in ("shelf_weight", "customer_count"):
         return event
-    weight = event.numeric_value
-    if weight is None:
-        raise ValueError("shelf_weight requires a prepared numeric value")
-    low_stock = weight < 500
-    return replace(event, low_stock=low_stock, status="low_stock" if low_stock else "normal")
+    value = event.numeric_value
+    if value is None:
+        raise ValueError(f"{field} requires a prepared numeric value")
+    if field == "shelf_weight":
+        low_stock = value < 500
+        return replace(event, low_stock=low_stock, status="low_stock" if low_stock else "normal")
+    full = value >= 10
+    return replace(event, full=full, status="full" if full else "normal")

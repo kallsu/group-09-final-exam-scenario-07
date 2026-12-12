@@ -15,6 +15,8 @@ import psycopg
 from psycopg import sql
 from psycopg_pool import ConnectionPool
 
+from tools.s07 import cli
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ingestion"))
 from database import Database
@@ -35,16 +37,14 @@ def shelf_weight_cases():
     yield "X03", payloads["S07-X03"], 450, "low_stock", True
     yield "X20", payloads["S07-X20"], 450, "low_stock", True
 
-    rule = payloads["S07-X07"]
-    # X07 describes the rule inputs. Put them in the standard telemetry envelope.
-    raw = {key: rule[key] for key in ("event_id", "run_id", "device_id", "timestamp")}
-    raw.update(sensor_field="shelf_weight", unit="g", value=rule["shelf_weight_g"])
-    yield "X07", raw, 450, "low_stock", True
-    boundary = {**raw, "event_id": f"{raw['event_id']}-boundary", "value": rule["threshold_g"]}
-    yield "X07 boundary", boundary, 500, "normal", False
+    payload = payloads["S07-X07"]
+    yield "X07", cli.to_envelope(payload), 450, "low_stock", True
+    boundary = {**payload, "event_id": f"{payload['event_id']}-boundary",
+                "shelf_weight_g": payload["threshold_g"]}
+    yield "X07 boundary", cli.to_envelope(boundary), 500, "normal", False
 
 
-def process_shelf_weight(store, raw):
+def process_event(store, raw):
     trace = MessageTrace(raw["event_id"], None, raw["device_id"], raw["run_id"])
     trace.mark_enqueued()
     Worker(None, store, EventTransformer()).process(raw, trace)
@@ -82,7 +82,7 @@ class DatabaseBoundaryTests(unittest.TestCase):
                 pool = RecordingPool()
                 store = Database(pool)
                 with patch.object(store, "record_stage"):
-                    trace = process_shelf_weight(store, raw)
+                    trace = process_event(store, raw)
                 self.assertEqual(trace.stages[-1]["stage"], "database_inserted")
                 self.assertEqual([action[0] for action in pool.actions],
                                  ["begin", "execute", "commit"] * 3)
@@ -167,7 +167,7 @@ class PostgresProductTests(unittest.TestCase):
     def test_shelf_weight_rule_is_persisted(self):
         for case, raw, value, status, low_stock in shelf_weight_cases():
             with self.subTest(case=case):
-                trace = process_shelf_weight(self.store, raw)
+                trace = process_event(self.store, raw)
                 self.assertEqual(trace.stages[-1]["stage"], "database_inserted")
                 with self.pool.connection() as conn:
                     row = conn.execute('''SELECT t.sensor_field, t.numeric_value, t.unit,
@@ -175,6 +175,27 @@ class PostgresProductTests(unittest.TestCase):
                                          FROM telemetry_events t JOIN raw_events r USING (event_id)
                                          WHERE t.event_id = %s''', (raw["event_id"],)).fetchone()
                 self.assertEqual(row, ("shelf_weight", value, "g", status, low_stock, raw))
+
+    def test_customer_count_rule_is_persisted(self):
+        scenario = cli.load_scenario()
+        x04, = cli.resolve_fixtures("X04", scenario)
+        x08, = cli.resolve_fixtures("X08", scenario)
+        payload = x08["payload"]
+        boundary = {**payload, "event_id": f"{payload['event_id']}-boundary",
+                    "customer_count": payload["limit_persons"] - 1}
+        cases = ((x04["payload"], 10, "full", True),
+                 (cli.to_envelope(payload), 10, "full", True),
+                 (cli.to_envelope(boundary), 9, "normal", False))
+        for raw, count, status, full in cases:
+            with self.subTest(event_id=raw["event_id"]):
+                trace = process_event(self.store, raw)
+                self.assertEqual(trace.stages[-1]["stage"], "database_inserted")
+                with self.pool.connection() as conn:
+                    row = conn.execute('''SELECT t.sensor_field, t.numeric_value, t.unit,
+                                                t.status, t."full", t.low_stock, r.payload
+                                         FROM telemetry_events t JOIN raw_events r USING (event_id)
+                                         WHERE t.event_id = %s''', (raw["event_id"],)).fetchone()
+                self.assertEqual(row, ("customer_count", count, "persons", status, full, None, raw))
 
     def test_real_typed_constraint_failure_keeps_committed_raw(self):
         self.store.insert_raw(self.event)
