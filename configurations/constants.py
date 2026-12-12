@@ -33,6 +33,6 @@ S07_SENSOR_INTERVALS = MappingProxyType({
 def s07_telemetry_topic(run_id: str, device_id: str = SHOP_DEVICE_ID) -> str:
     """Build the public S07 telemetry topic from the runtime run ID."""
 
-    if type(run_id) is not str or re.fullmatch(r"s07-[0-9a-f]{16}", run_id) is None:
-        raise ValueError("A valid S07 run ID is required")
+    if type(run_id) is not str or re.fullmatch(r"[A-Za-z0-9-]{1,64}", run_id) is None:
+        raise ValueError("A safe S07 run ID is required")
     return f"{S07_PUBLIC_TOPIC_ROOT}/{run_id}/telemetry/{device_id}"

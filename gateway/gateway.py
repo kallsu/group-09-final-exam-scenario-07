@@ -176,7 +176,11 @@ class Gateway:
         if "collection_allowed" in payload:
             event["collection_allowed"] = payload["collection_allowed"]
 
-        topic = s07_telemetry_topic(PUBLIC_RUN_ID, SHOP_DEVICE_ID)
+        try:
+            topic = s07_telemetry_topic(PUBLIC_RUN_ID, SHOP_DEVICE_ID)
+        except ValueError:
+            logger.error("SHOP-01 telemetry not forwarded: unsafe run ID event_id=%s", payload["event_id"])
+            return
         result = self.public_mqtt.client.publish(topic, json.dumps(event), qos=1)
         if result.rc == mqtt.MQTT_ERR_SUCCESS:
             logger.info("Relayed SHOP-01 telemetry event_id=%s sensor_field=%s",
@@ -223,10 +227,8 @@ class Gateway:
         if sensor_field == "product_code":
             return type(value) is str and bool(value)
         if sensor_field == "shelf_weight":
-            if type(value) is int:
-                return value >= 0
-            return type(value) is float and math.isfinite(value) and value >= 0
-        return type(value) is int and value >= 0
+            return type(value) is int or (type(value) is float and math.isfinite(value))
+        return type(value) in (int, float) and (type(value) is int or math.isfinite(value))
 
     @staticmethod
     def _valid_sensor_message(device_id: str, metric: str, payload: object) -> bool:

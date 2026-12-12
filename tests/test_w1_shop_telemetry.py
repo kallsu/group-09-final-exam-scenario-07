@@ -20,6 +20,7 @@ from environment.environment import Environment
 from environment.main import make_handler
 from environment.shop import ShopEnvironment
 from gateway.gateway import Gateway
+from sensors.main import create_sensors
 
 
 def mqtt_message(topic, payload, *, retain=False):
@@ -27,6 +28,11 @@ def mqtt_message(topic, payload, *, retain=False):
 
 
 class ShopEnvironmentTests(unittest.TestCase):
+    def test_only_shop_sensors_start(self):
+        sensors = create_sensors()
+        self.assertEqual([sensor.sensor_field for sensor in sensors],
+                         ["feature_token", "product_code", "shelf_weight", "customer_count"])
+
     def test_shop_fields_have_typed_synthetic_values(self):
         shop = ShopEnvironment()
 
@@ -122,6 +128,22 @@ class ShopGatewayTests(unittest.TestCase):
             **self.event,
             "run_id": self.run_id,
         })
+
+    def test_custom_safe_run_ids_are_supported_and_unsafe_ones_fail_closed(self):
+        for run_id in ("synthetic-run-01", "s07-" + "a" * 32):
+            with self.subTest(run_id=run_id), patch("gateway.gateway.PUBLIC_RUN_ID", run_id):
+                self.gateway._handle_shop_telemetry(json.dumps(self.event).encode())
+                self.assertEqual(self.public.publish.call_args.args[0], s07_telemetry_topic(run_id))
+                self.public.publish.reset_mock()
+        with patch("gateway.gateway.PUBLIC_RUN_ID", "unsafe/run"):
+            self.gateway._handle_shop_telemetry(json.dumps(self.event).encode())
+        self.public.publish.assert_not_called()
+
+    def test_finite_fractional_customer_count_matches_ingestion_contract(self):
+        event = {**self.event, "sensor_field": "customer_count", "value": 9.5, "unit": "persons"}
+        self.assertTrue(self.gateway._valid_shop_telemetry(event))
+        self.assertTrue(self.gateway._valid_shop_telemetry({**event, "value": -0.5}))
+        self.assertFalse(self.gateway._valid_shop_telemetry({**event, "value": float("inf")}))
 
     def test_invalid_token_metadata_does_not_log_token_value(self):
         token = {
