@@ -234,7 +234,9 @@ class PostgreSQLRegistrationTests(unittest.TestCase):
         old_schema = init.read_text().split("CREATE TABLE IF NOT EXISTS device_registrations")[0]
         with self.repository._connection() as connection:
             connection.execute(old_schema)
-            connection.execute("INSERT INTO telemetry_events (event_id, device_id, metric, observed_at, numeric_value, raw_event) VALUES (%s, 't1', 'temperature', now(), 30, '{}')", (uuid4(),))
+            event_id = str(uuid4())
+            connection.execute("INSERT INTO raw_events (event_id, run_id, device_id, observed_at, payload) VALUES (%s, 'test-run', 'SHOP-01', now(), '{}')", (event_id,))
+            connection.execute("INSERT INTO telemetry_events (event_id, run_id, device_id, sensor_field, observed_at, numeric_value, unit, status, low_stock) VALUES (%s, 'test-run', 'SHOP-01', 'shelf_weight', now(), 450, 'g', 'low_stock', true)", (event_id,))
         self.repository.ensure_schema()
         self.repository.ensure_schema()
         with self.repository._connection() as connection:

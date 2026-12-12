@@ -9,7 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from project import frozen_files, includable
-from validate import COMPONENTS, load, validate
+from validate import COMPONENTS, load, validate, validate_group, validate_record
 
 
 class SubmissionContractTests(unittest.TestCase):
@@ -23,10 +23,12 @@ class SubmissionContractTests(unittest.TestCase):
         group = load(ROOT / "template/group.example.yml")
         for name in [*group["paths"]["dependencies"], group["paths"]["compose"],
                      group["runtime"]["probe_fixture"], "fixtures/scenario-cases.yml",
-                     "mqtt_connection.py", "registration_client.py", "group.yml",
+                     "mqtt_connection.py", "registration_client.py",
                      "README.md", "SCENARIO.md", "RUBRIC.md", "STUDENT-GUIDE.md",
                      "AI-EVIDENCE.md", "GITHUB-ACTIONS.md"]:
             shutil.copy(ROOT / name, self.root / name)
+        # The example evidence belongs to the example roster, so stage them together.
+        shutil.copy(ROOT / "template/group.example.yml", self.root / "group.yml")
         for stem in ("group-answer", "cost-benefit", "debugging", "run", "runtime", "tests"):
             self.copy_example(stem, f"evidence/{stem}.yml")
         for stem in ("ai-use", "individual-reflections"):
@@ -46,8 +48,11 @@ class SubmissionContractTests(unittest.TestCase):
     def test_examples_and_authored_fixture(self):
         self.assertEqual(validate(self.root, examples=True)["scenario_id"], "S07")
         # This is a synthetic roster fixture even after placement under evidence/.
-        shutil.copy(self.root / "template/group.example.yml", self.root / "group.yml")
         self.assertEqual(validate(self.root, generated=True)["group_id"], "group-demo")
+
+    def test_committed_group_file_is_valid(self):
+        group = validate_record("group", ROOT / "group.yml", ROOT / "template")
+        self.assertEqual(len(validate_group(ROOT, group)), len(group["members"]))
 
     def test_duplicate_yaml_key_rejected(self):
         self.replace("group.yml", '"scenario_id": "S07",', '"scenario_id": "S07", "scenario_id": "S07",')
