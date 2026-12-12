@@ -12,12 +12,13 @@ from devices.gas_leak_sensor import GasLeakSensor
 from devices.pm25_sensor import Pm25Sensor
 from devices.smoke_sensor import SmokeSensor
 from devices.temperature_sensor import TemperatureSensor
+from devices.shop_sensor import ShopSensor
 
 logger = logging.getLogger(__name__)
 
 
 def create_sensors():
-    """Create the 22 simulated sensors with their configured IDs."""
+    """Create the baseline sensors and the four S07 SHOP-01 fields."""
 
     # range stops before its second number: range(1, 10) gives 1..9.
     return (
@@ -25,6 +26,7 @@ def create_sensors():
         + [Pm25Sensor(f"pm{i}") for i in range(1, 10)]
         + [SmokeSensor(f"sm{i}") for i in range(1, 3)]
         + [GasLeakSensor(f"gl{i}") for i in range(1, 3)]
+        + [ShopSensor(field) for field in ("feature_token", "product_code", "shelf_weight", "customer_count")]
     )
 
 
@@ -52,8 +54,8 @@ def main() -> None:
                         logger.warning("Reading %s from Environment failed: %s", sensor.id, exc)
                         message = None
                     if message is not None:
-                        logger.info("%s -> %s", sensor.topic, message)
-                        due[sensor.id] = now + sensor.interval_seconds
+                        logger.info("Published sensor message on %s", sensor.topic)
+                    due[sensor.id] = now + sensor.interval_seconds
             # A short pause avoids a busy loop while keeping timing responsive.
             time.sleep(0.25)
     except KeyboardInterrupt:

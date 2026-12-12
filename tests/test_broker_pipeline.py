@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ingestion"))
 
 from gateway.gateway import Gateway
+from configurations.constants import SHOP_PRIVATE_TELEMETRY_TOPIC
 from event_transformer import EventTransformer
 from rules import apply_rules
 from subscriber import Subscriber
@@ -81,7 +82,8 @@ class BrokerPipelineTests(unittest.TestCase):
         self.gateway._on_private_connect(self.private)
         self.gateway._on_public_connect(self.public)
         private_topics = {call.args[0] for call in self.private.subscribe.call_args_list}
-        self.assertEqual(private_topics, {f"my-house/gw/+/{metric}" for metric in ("temperature", "pm25", "smoke", "leak", "status")})
+        self.assertEqual(private_topics, {f"my-house/gw/+/{metric}" for metric in ("temperature", "pm25", "smoke", "leak", "status")}
+                         | {SHOP_PRIVATE_TELEMETRY_TOPIC})
         self.public.subscribe.assert_called_once_with("my-house/gw/in", qos=1)
         self.gateway.start()
         self.gateway.stop()

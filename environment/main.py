@@ -1,4 +1,4 @@
-"""Run the Environment as a small HTTP application on port 8081.
+"""Run the legacy and S07 shop environments as HTTP applications on port 8081.
 
 Actuator delivery workers call PUT /actuators/{device_id}. POST /sites accepts
 the same fixed layout for compatibility. Sensors
@@ -17,16 +17,19 @@ from urllib.parse import unquote, urlsplit
 
 from configurations import logging_configuration  # noqa: F401
 from environment.environment import Environment
+from environment.shop import ShopEnvironment
 
 logger = logging.getLogger(__name__)
 
 
-def make_handler(environment: Environment):
-    """Give every HTTP request access to the same Environment instance.
+def make_handler(environment: Environment, shop_environment: ShopEnvironment | None = None):
+    """Give requests access to one legacy and one S07 environment instance.
 
     A class defined inside a function can refer to ``environment`` from the
     surrounding function. This avoids making the simulation a global value.
     """
+
+    shop = shop_environment if shop_environment is not None else ShopEnvironment()
 
     class Handler(BaseHTTPRequestHandler):
         """Handle layout, applied actuator state and sensor reading routes."""
@@ -112,9 +115,19 @@ def make_handler(environment: Environment):
             self._json(200, {"result": "actuator_state_set"})
 
         def do_GET(self) -> None:
-            """Return one sensor reading to the requesting sensor process."""
+            """Return a legacy or S07 sensor reading to its sensor process."""
 
-            parts = urlsplit(self.path).path.strip("/").split("/")
+            parsed = urlsplit(self.path)
+            parts = parsed.path.strip("/").split("/")
+
+            if len(parts) == 3 and parts[:2] == ["shop", "telemetry"]:
+                try:
+                    reading = shop.get_telemetry(unquote(parts[2]))
+                except ValueError as exc:
+                    self._json(404, {"error": str(exc)})
+                    return
+                self._json(200, reading)
+                return
 
             if len(parts) != 3 or parts[0] != "devices" or parts[2] != "telemetry":
                 self._json(404, {"error": "Use GET /devices/{device_id}/telemetry"})
@@ -153,7 +166,8 @@ def main() -> None:
     # ThreadingHTTPServer can serve several sensors at once. All handlers
     # share this one Environment object, whose lock protects shared data.
     simulation = Environment()
-    server = ThreadingHTTPServer((host, port), make_handler(simulation))
+    shop_simulation = ShopEnvironment()
+    server = ThreadingHTTPServer((host, port), make_handler(simulation, shop_simulation))
     logger.info("Environment listening on %s:%s", host, port)
 
     try:
