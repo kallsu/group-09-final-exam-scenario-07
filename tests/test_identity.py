@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import secrets
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -23,6 +24,18 @@ from app.identity import BearerIdentity
 
 
 class IdentityTests(unittest.TestCase):
+    def test_operator_provisioning_missing_or_malformed_file_fails_without_database_use(self):
+        repo = IdentityRepository("test")
+        with tempfile.TemporaryDirectory() as folder, patch.object(repo, "_connection") as connect:
+            path = Path(folder) / "operator_token"
+            with self.assertRaises(IdentityUnavailable):
+                repo.provision_operator(path)
+            for text in ("", "x" * 64, "a" * 63, "\u00e9" * 64):
+                path.write_text(text, encoding="utf-8")
+                with self.assertRaises(IdentityUnavailable):
+                    repo.provision_operator(path)
+            connect.assert_not_called()
+
     def test_only_digest_reaches_repository_and_scope_is_immutable(self):
         repo = Mock()
         actor = Actor(uuid4(), {"operator"})
@@ -106,6 +119,53 @@ class IdentityTests(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("IDENTITY_TEST_DATABASE_URL"), "Set IDENTITY_TEST_DATABASE_URL for isolated Postgres checks")
 class PostgresIdentityTests(unittest.TestCase):
+    def test_generated_operator_provision_rotation_and_revocation_survive_restart(self):
+        url = os.environ["IDENTITY_TEST_DATABASE_URL"]
+        schema = "operator_" + uuid4().hex
+        try:
+            with psycopg.connect(url, autocommit=True) as conn:
+                conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            @contextmanager
+            def scoped():
+                with psycopg.connect(url, row_factory=psycopg.rows.dict_row,
+                                     options=f"-c search_path={schema}") as conn:
+                    yield conn
+            repo = IdentityRepository(url)
+            identity = BearerIdentity(repo)
+            with patch.object(repo, "_connection", scoped), tempfile.TemporaryDirectory() as folder:
+                repo.ensure_schema()
+                path = Path(folder) / "operator_token"
+                first, second = secrets.token_hex(32), secrets.token_hex(32)
+                path.write_text(first, encoding="ascii")
+                repo.provision_operator(path)
+                repo.provision_operator(path)
+                actor = identity.require(["Bearer " + first], "operator")
+                self.assertEqual(actor.actor_id, repo.OPERATOR_ACTOR_ID)
+                other = uuid4()
+                with scoped() as conn:
+                    self.assertEqual(conn.execute("SELECT count(*) AS n FROM auth_actors").fetchone()["n"], 1)
+                    self.assertEqual(conn.execute("SELECT count(*) AS n FROM auth_actor_scopes").fetchone()["n"], 1)
+                    digest = conn.execute("SELECT credential_digest FROM auth_actors").fetchone()["credential_digest"]
+                    self.assertEqual(digest, sha256(first.encode()).hexdigest())
+                    self.assertNotEqual(digest, first)
+                    conn.execute("INSERT INTO auth_actors VALUES (%s,%s)", (other, "b" * 64))
+                    conn.execute("INSERT INTO auth_actor_scopes VALUES (%s,'viewer')", (other,))
+                path.write_text(second, encoding="ascii")
+                repo.provision_operator(path)
+                self.assertIsNone(identity.resolve(["Bearer " + first]))
+                self.assertEqual(identity.require(["Bearer " + second], "operator").actor_id, actor.actor_id)
+                with scoped() as conn:
+                    conn.execute("DELETE FROM auth_actor_scopes WHERE actor_id=%s", (actor.actor_id,))
+                repo.provision_operator(path)  # Simulated restart must not restore the revoked grant.
+                with self.assertRaises(AuthorizationError) as error:
+                    identity.require(["Bearer " + second], "operator")
+                self.assertEqual(error.exception.status, 403)
+                with scoped() as conn:
+                    self.assertEqual(conn.execute("SELECT scope FROM auth_actor_scopes WHERE actor_id=%s", (other,)).fetchone()["scope"], "viewer")
+        finally:
+            with psycopg.connect(url, autocommit=True) as conn:
+                conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
+
     def test_seed_free_upgrade_scope_revocation_and_legacy_credential_isolation(self):
         url = os.environ["IDENTITY_TEST_DATABASE_URL"]
         schema = "identity_" + uuid4().hex
