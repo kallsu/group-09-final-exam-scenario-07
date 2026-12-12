@@ -276,6 +276,15 @@ Number ranges, so parallel PRs never collide: W1 D-100–199, W2 D-200–299, W3
 - Schema: New databases use init.sql; existing S07 databases must apply the additive database/c24-write-faults.sql before deploying this writer. No volumes are removed. The initializer also corrects customer_count's status literal from an embedded-quote value to plain `full`; existing databases retain their old constraint until separately migrated with W3's customer-count work.
 - Verification: Real PostgreSQL tests cover X24 failure/restore/fresh/duplicate/reset, other scopes, metadata isolation, concurrent one-shot consumption, additive upgrade, and the full status literal. Local MQTT verification uses a separate observer plus the actual subscriber, worker, CLI and PostgreSQL. Browser/API/actuator and external-broker verification are not claimed.
 
+## D-204: Extract seed-free bearer identity while removing personal records
+- Status: Implemented on W2 branch, pending review. Owner: Timila; handoff: Raymond. Planned PR: 08. Date: 2026-12-12.
+- Context: D-011b removes the Lesson 11 personal-record feature and demo credentials but retains the authentication mechanism for D-014. The old actor scopes refer to people and homes, so retaining that repository would retain the removed feature.
+- Options: Keep the old personal tables behind a wrapper; remove authentication entirely; or extract the bearer parser, digest lookup and named scope check into an independent core.
+- Decision: Extract BearerIdentity, Actor and IdentityRepository. Startup creates auth_actors and auth_actor_scopes using additive, seed-free auth.sql. Identity resolves afresh on every request using only a bound SHA-256 credential digest; require(headers, scope) returns Actor or safe 401/403 errors. Database failure becomes a safe 503. No credential or actor is seeded. The application exposes app.state.identity for W4.
+- Justification: Named operator scopes replace person/home permissions without carrying personal records forward. Old demo credentials cannot resolve against the new store. Existing volumes are preserved, while old personal tables are not consulted or served.
+- Trade-offs: The new core requires explicit operator provisioning and route integration in planned PR 17; current command routes are not claimed protected. Old personal tables can remain inert in existing volumes; destructive data cleanup is not part of this additive change. SHA-256 is used for generated high-entropy bearer secrets, not user passwords.
+- Verification: Malformed/duplicate headers do not query storage; credentials are hashed; known/unscoped/unknown actors yield the correct result; errors do not expose diagnostics; real PostgreSQL checks verify seed-free repeated initialization, legacy isolation and scope revocation. Removed routes return 404. The frontend check now covers packaged assets and navigation rather than deleted personal-record behavior.
+
 ## D-300: The worker computes shelf status after raw persistence
 - Status: Proposed for W3 review
 - Owner: W3 / Earn. Date: 2026-12-12. Cases: C03 and C07.

@@ -72,9 +72,9 @@ class StackContractTests(unittest.TestCase):
         self.assertNotIn("lesson10", json.dumps(self.config))
         self.assertNotIn("lesson-10", json.dumps(self.config))
 
-    def test_protected_sql_and_safe_server_logging_are_packaged(self):
+    def test_auth_sql_and_safe_server_logging_are_packaged(self):
         dockerfile = (ROOT / "backend-api/Dockerfile").read_text()
-        self.assertIn("COPY database/personal_access.sql ./database/personal_access.sql", dockerfile)
+        self.assertIn("COPY database/auth.sql ./database/auth.sql", dockerfile)
         self.assertIn('"--no-access-log"', dockerfile)
         nginx = (ROOT / "frontend-web/nginx.conf").read_text()
         self.assertIn("access_log off;", nginx)
@@ -83,7 +83,7 @@ class StackContractTests(unittest.TestCase):
     @unittest.skipUnless(os.getenv("STACK_TEST_RUNTIME") == "1", "Opt in with STACK_TEST_RUNTIME=1")
     def test_actual_images_import_shared_modules_and_find_upgrade_sql(self):
         scripts = {
-            "backend": "from app.data.registration_repository import RegistrationRepository; import app.data.actuator_mqtt; import configurations.device_registry,mqtt_connection; from pathlib import Path; assert all(Path('/app/database/' + name).is_file() for name in ('registration.sql', 'personal_access.sql'))",
+            "backend": "from app.data.registration_repository import RegistrationRepository; import app.data.actuator_mqtt; import configurations.device_registry,mqtt_connection; from pathlib import Path; assert all(Path('/app/database/' + name).is_file() for name in ('registration.sql', 'auth.sql'))",
             "gateway": "import gateway.main,registration_client,configurations.room_layout,mqtt_connection",
             "environment": "import environment.main,configurations.room_layout",
             "sensors": "import sensors.main,configurations.device_registry",
@@ -111,7 +111,7 @@ class StackContractTests(unittest.TestCase):
             if row["Service"] in ("postgres", "backend", "gateway", "environment", "public-broker"):
                 self.assertEqual(row["Health"], "healthy", row)
         base = os.getenv("STACK_FRONTEND_URL", "http://127.0.0.1:18080")
-        for path in ("/api/v1/health", "/scripts/registration.js", "/scripts/actuators.js", "/scripts/personal-access.js"):
+        for path in ("/api/v1/health", "/scripts/registration.js", "/scripts/actuators.js"):
             with urlopen(base + path, timeout=5) as response:
                 self.assertEqual(response.status, 200)
                 self.assertTrue(response.read())

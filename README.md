@@ -4,6 +4,20 @@ Draft for Academic Affairs. Follow the assessment instructions published by the 
 
 The source baseline is the IoT Lesson 11 practical at course repository commit `c12a023caf30fb917d59215850617c53470d53b1`. It supplies simulated devices, Gateway, ingestion, PostgreSQL, FastAPI and the web dashboard. The added files support Scenario S07 evidence and CI, and the optional broker overlay changes only the application-side MQTT connection and topic namespace. The [scenario](SCENARIO.md) identifies the prototype work.
 
+## Personal-record removal (planned PR 08)
+
+D-011b removes the personal-record routes, teaching fixtures, UI and preset demo
+credentials. The extracted bearer-token and scope core is documented in
+[the backend handoff](backend-api/README.md). Startup applies additive auth tables
+without seeding credentials or deleting existing event data. Legacy personal
+records in an existing volume are not exposed or used for authentication.
+Raymond's planned PR 17 must provision the generated operator token and enforce
+its scope on commands; that integration is not complete in this removal PR.
+
+The frontend check is now `node --test tests/test_frontend_smoke.mjs`.
+Authentication checks use `python -m unittest discover -s tests -p test_identity.py -v`;
+set `IDENTITY_TEST_DATABASE_URL` only to a disposable database for the SQL check.
+
 ## C21 numeric rejection (W2)
 
 D-200 assigns one shared validator to W2. X21 (s07-bad-01) and X25
