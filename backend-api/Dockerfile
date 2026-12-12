@@ -6,6 +6,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend-api/app ./app
 COPY configurations ./configurations
 COPY mqtt_connection.py ./
+COPY tools/s07 ./s07
+COPY fixtures/scenario-cases.yml ./fixtures/scenario-cases.yml
 COPY database/registration.sql ./database/registration.sql
 COPY database/personal_access.sql ./database/personal_access.sql
 EXPOSE 8000
