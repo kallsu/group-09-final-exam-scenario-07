@@ -370,3 +370,12 @@ Number ranges, so parallel PRs never collide: W1 D-100–199, W2 D-200–299, W3
 - Justification: the expected value, unit and status come from the course file, not from us, and C20 is proven on every merge. `fixtures/` is read-only, which rules out B. C would test our CLI together with the pipeline, so a CLI fault could hide a pipeline fault.
 - Trade-off accepted: the probes depend on the API contract in issue #24 (`event_id` filter, `sensor_field`, `status`, `low_stock`, `full`). A finished one-shot service such as `secrets-init` counts as healthy only if it exited with code 0 and is not listed in `group.yml`.
 - Verified by: tests/test_project_probes.py and `python tools/project.py runtime`; results are recorded in the PR.
+
+## D-506: `inject --value` sends the values next to a limit
+- Status: Proposed · Owner: W5/6 / Juji · Date: 2026-12-12 · Planned PR: 22
+- Context: C07, C08 and C09 ask us to test the neighbouring boundary (500 g, 9 persons, a token under 24 hours), and C30 needs a shelf at 800 g. The fixtures contain only 450 g, 10 persons and 25 hours, and `fixtures/` is read-only.
+- Options considered: A) an `inject --value N` option; B) hand-written `mosquitto_pub` messages in the README; C) automated tests only.
+- Decision: A. It replaces the shelf weight, customer count or token age of a valid fixture and adds the value to the event ID (`s07-rule-07-500`). Everything else in the message stays as in the fixture. Other fixtures are refused.
+- Justification: B needs hand-quoted JSON and the run ID, which breaks easily between PowerShell and sh. C does not show the boundary on the running system, where the evaluators look.
+- Trade-off accepted: whole numbers only. Exactly 24 hours cannot be shown live, because the message is always a moment older when it is checked; the database tests cover it with a fixed clock.
+- Verified by: BoundaryValueTests in tests/test_s07_cli.py; the live runs are recorded in the PR.

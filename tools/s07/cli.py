@@ -10,7 +10,8 @@
 `inject` sets `run_id` to the live run so ingestion accepts the message
 (ingestion/subscriber.py rejects any other run). `event_id` and `device_id` are
 preserved, as the spec requires (fixture "interfaces.simulator_injection");
-`--fresh-event-id` gives a rerun a new ID. Rule fixtures X06 through X09 are
+`--fresh-event-id` gives a rerun a new ID, and `--value` sends the value next
+to a limit under its own ID (D-506). Rule fixtures X06 through X09 are
 converted to the standard telemetry envelope. X09 sets its timestamp from the
 fixture's token age relative to the injection time (D-301).
 `observe` is a separate MQTT client that records the run's messages (D-504).
@@ -126,6 +127,19 @@ def to_envelope(payload, *, now=None):
         envelope = {k: v for k, v in payload.items() if k not in (source, rule_input)}
         return {**envelope, "sensor_field": sensor_field, "value": value, "unit": unit}
     return dict(payload)
+
+
+def with_value(fixture, value):
+    """A copy of a valid fixture with another reading, for the values next to a limit (D-506)."""
+    payload = fixture["payload"]
+    if value < 0:
+        raise CliError("--value must be 0 or more")
+    field = next((name for name in ("shelf_weight_g", "customer_count", "token_age_h") if name in payload), None)
+    if field is None and payload.get("sensor_field") in ("shelf_weight", "customer_count"):
+        field = "value"
+    if field is None or fixture["kind"] != "valid_telemetry":
+        raise CliError(f"{fixture['id']} has no shelf weight, customer count or token age to change")
+    return {**fixture, "payload": {**payload, field: value, "event_id": f"{payload['event_id']}-{value}"}}
 
 
 def build_message(fixture, run_id, fresh_event_id=False):
@@ -264,6 +278,7 @@ def parser():
     inj.add_argument("ref", help="case or fixture ID, e.g. C20 or X20")
     inj.add_argument("--fresh-event-id", action="store_true", help="append a random suffix to event_id")
     inj.add_argument("--recovery", action="store_true", help="use the fixture's fresh_event_id and fresh_timestamp")
+    inj.add_argument("--value", type=int, help="send this weight, count or token age instead; added to the event ID")
     inj.add_argument("--repeat", type=int, default=1, help="publish each message N times (C23 uses 2)")
     obs = sub.add_parser("observe", help="record the live run's MQTT messages as JSON lines, token values hidden")
     obs.add_argument("--seconds", type=float, default=60, help="stop after this long (default 60)")
@@ -293,6 +308,8 @@ def main(argv=None):
                 raise CliError("--repeat must be at least 1")
             run_id = live_run_id()
             fixtures = resolve_fixtures(args.ref, load_scenario())
+            if args.value is not None:
+                fixtures = [with_value(f, args.value) for f in fixtures]
             if args.recovery and args.fresh_event_id:
                 raise CliError("use either --recovery or --fresh-event-id")
             messages = ([recovery_message(f, run_id) for f in fixtures] if args.recovery else

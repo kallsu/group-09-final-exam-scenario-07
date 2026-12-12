@@ -64,7 +64,11 @@ class StackContractTests(unittest.TestCase):
         if os.getenv("STACK_TEST_RUNTIME") != "1":
             self.assertEqual(self.config["name"], "lesson11")
             self.assertNotIn("ports", self.services["postgres"])
-            self.assertEqual(self.services["gateway"]["image"], "iot-lesson-11-simulator:local")
+            # A clean start builds in parallel: two services that save the same image
+            # name can stop it with "already exists".
+            built = [name for name, service in self.services.items() if "build" in service]
+            images = [self.services[name].get("image", f"lesson11-{name}") for name in built]
+            self.assertEqual(sorted(images), sorted(set(images)))
             for name, port in (("public-broker", 11883), ("backend", 18000), ("frontend", 18080)):
                 self.assertEqual(self.services[name]["ports"][0]["host_ip"], "127.0.0.1")
                 self.assertEqual(int(self.services[name]["ports"][0]["published"]), port)

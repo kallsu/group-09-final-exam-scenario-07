@@ -1,388 +1,362 @@
 # Scenario S07 · AWS Shop
 
-Draft for Academic Affairs. Follow the assessment instructions published by the Course Leader for the actual submission and controlled exam.
+Group 09's prototype of a small shop, **SHOP-01**. Synthetic sensors report a camera token, product selections, shelf weight and customer count. Staff can close the camera shutter, show a product, switch on the shelf indicator and show "full" at the entrance. All data is synthetic: no images, faces or real people.
 
-The source baseline is the IoT Lesson 11 practical at course repository commit `c12a023caf30fb917d59215850617c53470d53b1`. It supplies simulated devices, Gateway, ingestion, PostgreSQL, FastAPI and the web dashboard. The added files support Scenario S07 evidence and CI, and the optional broker overlay changes only the application-side MQTT connection and topic namespace. The [scenario](SCENARIO.md) identifies the prototype work.
+The source baseline is the IoT Lesson 11 practical at course repository commit `c12a023caf30fb917d59215850617c53470d53b1`. The [scenario](SCENARIO.md) lists the stories, and [DECISIONS.md](DECISIONS.md) explains our choices.
 
-## Operator-only SHOP-01 commands (planned PR 17)
+## Contents
 
-Timila's backend command implementation builds on the preserved auth core and
-BMK's gateway/device path. It registers only the generated operator token's
-SHA-256 digest, requires the stored operator scope on command POSTs, publishes
-on the scoped S07 command topic, and independently matches device state reports.
-The [backend command contract](backend-api/README.md) documents request/response
-JSON, token rotation/revocation, errors, timeouts, duplicates and non-destructive
-reset. The frontend operator controls remain planned PR 20.
+1. [Clean start](#1-clean-start)
+2. [How the data flows](#2-how-the-data-flows)
+3. [Trace one reading (C20)](#3-trace-one-reading-c20)
+4. [Inspect an event](#4-inspect-an-event)
+5. [Run the cases](#5-run-the-cases)
+6. [Send a command](#6-send-a-command)
+7. [Reset the run](#7-reset-the-run)
+8. [Failure runbook (F-01 to F-04)](#8-failure-runbook-f-01-to-f-04)
+9. [Use the public broker](#9-use-the-public-broker)
+10. [Tests](#10-tests)
+11. [Limits, security and troubleshooting](#11-limits-security-and-troubleshooting)
+12. [Project materials](#12-project-materials)
 
-Run `python -m unittest discover -s tests -p test_actuator_api.py -v` and
-`python -m unittest discover -s tests -p test_identity.py -v` on Python 3.12.
-Use `IDENTITY_TEST_DATABASE_URL` only for an isolated PostgreSQL test database.
-No bearer token belongs in committed files, MQTT payloads, URLs or logs.
+Commands are for PowerShell, run from the repository root. Every line that starts with `docker compose` also works unchanged in a POSIX shell.
 
-## Personal-record removal (planned PR 08)
+## 1. Clean start
 
-D-011b removes the personal-record routes, teaching fixtures, UI and preset demo
-credentials. The extracted bearer-token and scope core is documented in
-[the backend handoff](backend-api/README.md). Startup applies additive auth tables
-without seeding credentials or deleting existing event data. Legacy personal
-records in an existing volume are not exposed or used for authentication.
-The planned PR 17 section above supplies generated-token provisioning and scope
-enforcement; the original removal PR introduced only the independent core.
-
-The frontend check is now `node --test tests/test_frontend_smoke.mjs`.
-Authentication checks use `python -m unittest discover -s tests -p test_identity.py -v`;
-set `IDENTITY_TEST_DATABASE_URL` only to a disposable database for the SQL check.
-
-## Token suppression at ingestion (planned PR 09)
-
-D-013/D-203 handle both X01 (`sensor_field=feature_token`, token in `value`)
-and X05 (top-level `feature_token`, no ordinary sensor field). After validating
-the envelope and matching MQTT scope, `collection_allowed=false` on token-only
-input records `token_suppressed` / `suppressed` and returns before queueing.
-No raw or telemetry row is created. The trace retains identifiers, not the token.
-Ordinary supported readings have extra tokens/fields removed before queueing and
-continue through raw and typed persistence. Input objects are not modified.
-
-Apply the trace upgrade to an existing S07 database **before deploying PR 09**:
+You need Docker with Compose v2. Python 3.12 and Node 22 are needed only for the tests.
 
 ```powershell
-Get-Content database/c05-token-suppression.sql -Raw | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U telemetry -d telemetry
+docker compose down --volumes
+docker compose up --build --wait
+docker compose ps
 ```
 
-New databases use `database/init.sql`. The upgrade is transactional, repeatable,
-and preserves event data. It expects the standard S07 trace constraint names;
-pause publishers and use a maintenance window for the constraint update.
-Do not remove existing database volumes to apply it.
+`down --volumes` **deletes this project's database and secrets**. Leave it out to keep your data.
 
-Using only synthetic fixtures, run against the current stack's scoped run:
+Expected: nine services are running. `secrets-init` is not listed, because it stops after creating the database password, the operator token and the run ID in a private volume. Nothing secret is in the repository.
+
+| Open | Address |
+|---|---|
+| Dashboard | http://127.0.0.1:18080/ |
+| Health check | http://127.0.0.1:18080/api/v1/health |
+| API documentation | http://127.0.0.1:18000/api/doc |
+
+To use other ports, set `LESSON11_WEB_PORT`, `LESSON11_API_PORT` or `LESSON11_MQTT_PORT` before starting. To run a second, disposable copy, add `-p <name>` to every `docker compose` command and choose other ports.
+
+## 2. How the data flows
+
+```text
+SHOP-01 sensors -> private MQTT -> gateway -> application broker -> ingestion -> raw_events -> rules -> telemetry_events -> API -> dashboard
+dashboard / API -> application broker -> gateway -> SHOP-01 actuators -> state report -> back the same way
+```
+
+The application broker is the local `public-broker` service, or `test.mosquitto.org` (section 9). Messages are JSON at QoS 1 on these topics:
+
+| Channel | Topic |
+|---|---|
+| Telemetry | `128-354/s07/{run_id}/telemetry/SHOP-01` |
+| Command | `128-354/s07/{run_id}/command/SHOP-01` |
+| State | `128-354/s07/{run_id}/state/SHOP-01` |
+
+Client IDs follow `s07-{run_id}-{role}`. The run ID is generated at the first start; `docker compose exec backend python -m s07 run-id` prints it. Ingestion ignores other runs.
+
+Rules: shelf weight **below 500 g** is `low_stock`, a customer count of **10 or more** is `full`, and an allowed token is erased once it is **older than 24 hours**.
+
+## 3. Trace one reading (C20)
+
+This follows fixture X20 (`s07-trace-01`, 450 g) with one event ID all the way through.
+
+Terminal 1, the independent MQTT observer:
+
+```powershell
+docker compose exec -T backend python -m s07 observe --seconds 60 --event-id s07-trace-01
+```
+
+Terminal 2, once terminal 1 says `observing run ...`:
+
+```powershell
+docker compose exec backend python -m s07 inject X20
+```
+
+Then compare the same event ID in each place:
+
+| Place | How | Expected |
+|---|---|---|
+| MQTT | terminal 1 | one message, value 450, unit `g` |
+| Raw | section 4, query 1 | one row with the same payload |
+| SQL | section 4, query 2 | one row: 450, `g`, `low_stock` |
+| API | http://127.0.0.1:18080/api/v1/telemetry?event_id=s07-trace-01 | one item with the same value, unit, status and time |
+| Dashboard | http://127.0.0.1:18080/, **Event lookup**, search for `s07-trace-01` | the same ID, 450 g and `LOW_STOCK`; the time is shown in your time zone |
+
+To see the phone view, open the browser's developer tools (F12), switch on the device toolbar (Ctrl+Shift+M) and set the width to 390. The page must not scroll sideways.
+
+The **Latest readings** cards show SHOP-01's own newest readings and refresh every 5 seconds. A fixture has an older date, so find it with **Event lookup**.
+
+The observer never shows token values, so its output can be saved as evidence. `--count 1` stops it after the first match, and `--event-id` with a command ID also keeps the state reports that quote it. Run one observer at a time.
+
+## 4. Inspect an event
+
+These queries only read. Replace the event ID as needed.
+
+```powershell
+docker compose exec -T postgres psql -U telemetry -d telemetry -c "SELECT event_id, payload, observed_at, received_at FROM raw_events WHERE event_id = 's07-trace-01'"
+docker compose exec -T postgres psql -U telemetry -d telemetry -c "SELECT event_id, sensor_field, numeric_value, string_value, unit, status, observed_at FROM telemetry_events WHERE event_id = 's07-trace-01'"
+docker compose exec -T postgres psql -U telemetry -d telemetry -c "SELECT stage, outcome, error_message FROM ingestion_trace_events WHERE event_id = 's07-trace-01' ORDER BY occurred_at, trace_event_id"
+```
+
+1. **Raw:** the accepted message. Fields that are not part of the reading, such as the failure instructions in X24, are left out.
+2. **SQL:** the typed value after the rules.
+3. **Trace:** every step, including why a message was rejected or suppressed.
+
+The API gives the same through `/api/v1/telemetry?event_id=...` and `/api/v1/traces?event_id=...`. Without an event ID, the telemetry history covers the last five minutes, so most fixtures (dated 2026-11-25) appear only when you ask for their ID.
+
+## 5. Run the cases
+
+`inject` sends a fixture from [scenario-cases.yml](fixtures/scenario-cases.yml) and prints its event ID:
+
+```powershell
+docker compose exec backend python -m s07 inject X07
+docker compose exec backend python -m s07 inject X07 --value 500
+```
+
+`--value` sends the value next to a limit. It is added to the event ID, so the second line sends `s07-rule-07-500`.
+
+| Case | Send | Event ID | Expected |
+|---|---|---|---|
+| C01 | `inject X01`, then command `close shutter` | `s07-event-01` | trace `token_suppressed`, no raw or SQL row; shutter `closed`, no further token |
+| C02 | `inject X02`, then command `show P-01` | `s07-event-02` | `P-01`, `accepted`; display `showing P-01` |
+| C03 | `inject X03`, then command `turn indicator on` | `s07-event-03` | 450 g, `low_stock`; indicator `on` |
+| C04 | `inject X04`, then command `show full` | `s07-event-04` | 10 persons, `full`; entrance display `full` |
+| C05 | command `close shutter`, then `inject X05` | `s07-rule-05` | trace `token_suppressed`, no raw or SQL row |
+| C06 | `inject X06` | `s07-rule-06` | `P-01`, `accepted` |
+| C07 | `inject X07` | `s07-rule-07` | 450 g, `low_stock` |
+| C07 boundary | `inject X07 --value 500` | `s07-rule-07-500` | 500 g, `normal` |
+| C08 | `inject X08` | `s07-rule-08` | 10 persons, `full` |
+| C08 boundary | `inject X08 --value 9` | `s07-rule-08-9` | 9 persons, `normal` |
+| C09 | `inject X09` | `s07-rule-09` | trace `token_expired`, stored nowhere |
+| C09 boundary | `inject X09 --value 23` | `s07-rule-09-23` | stored in `feature_tokens` only |
+| C21 | `inject X21` | `s07-bad-01` | trace `message_rejected` with a reason, no raw or SQL row |
+
+C20 is in section 3, C22 in section 6, and C23 to C26 in section 8.
+
+On the dashboard, **Event lookup** finds every event that has a SQL row, with the same value and status. For P-01 it also shows the product's name and description (C06). Events without a row (C01, C05, C09, C21) are on the **Traces** page: enter the event ID, or choose `suppressed` under Outcome.
+
+For the commands in C01 to C05, use the buttons on the dashboard or the command line (section 6). The card then shows the reported state, such as `closed (fresh)`.
+
+### Show a token being erased (C09)
+
+X09 is already 25 hours old when it arrives, so it is never stored. To see a stored token being erased, store one that is 23 hours old and make it two hours older:
+
+```powershell
+docker compose exec backend python -m s07 inject X09 --value 23
+docker compose exec -T postgres psql -U telemetry -d telemetry -c "SELECT event_id, observed_at FROM feature_tokens WHERE event_id = 's07-rule-09-23'"
+docker compose exec -T postgres psql -U telemetry -d telemetry -c "UPDATE feature_tokens SET observed_at = observed_at - interval '2 hours' WHERE event_id = 's07-rule-09-23'"
+```
+
+The retention job runs every minute. Repeat the `SELECT` after a minute: the row is gone.
+
+## 6. Send a command
+
+Commands need the generated operator token. The backend checks it before it reads the command. This prints the token:
+
+```powershell
+docker compose exec backend python -m s07 token
+```
+
+### On the dashboard
+
+1. Open http://127.0.0.1:18080/ and go to **Actuator controls**.
+2. Paste the token into **Operator token**. The buttons stay disabled without it.
+3. Press a button, such as **Close shutter**.
+4. Check the card: **Reported state** changes to `closed (fresh)`, and **Source command ID** is the same as **Command event ID**.
+5. Press **Clear token** when you are done. The page does not store the token.
+
+### On the command line
+
+```powershell
+$token = docker compose exec -T backend python -m s07 token
+$commands = "http://127.0.0.1:18080/api/v1/actuators/SHOP-01/commands"
+Invoke-RestMethod -Method Post -Uri $commands -Headers @{ Authorization = "Bearer $token" } -ContentType "application/json" -Body '{"command":"close shutter","event_id":"s07-command-01"}'
+```
+
+In a POSIX shell:
 
 ```sh
+token=$(docker compose exec -T backend python -m s07 token)
+curl -X POST -H "Authorization: Bearer $token" -H "Content-Type: application/json" -d '{"command":"close shutter","event_id":"s07-command-01"}' http://127.0.0.1:18080/api/v1/actuators/SHOP-01/commands
+```
+
+| Command | Actuator | Reported state |
+|---|---|---|
+| `close shutter` | camera shutter | `closed` |
+| `show P-01` | product display | `showing P-01` |
+| `turn indicator on` | shelf indicator | `on` |
+| `show full` | entrance display | `full` |
+
+The answer is 202 with the `command_event_id`. That means the broker accepted the command, not that the device did it. The device sends a separate state report with its own event ID and the same `command_event_id` (C22). See it on the dashboard, at http://127.0.0.1:18080/api/v1/actuators, or with `s07 observe --event-id s07-command-01`.
+
+Without the token the answer is 401, and without the operator role 403. Leave out `event_id` to get a generated one. A repeated ID does not send the command twice. The [backend guide](backend-api/README.md) has every status code and the token rotation steps.
+
+Never put the token in a file, a URL or an MQTT message.
+
+## 7. Reset the run
+
+```powershell
+docker compose stop sensors
 docker compose exec backend python -m s07 reset --yes
-docker compose exec backend python -m s07 inject X01
-docker compose exec backend python -m s07 inject X05
+docker compose restart environment backend
+docker compose up --wait
 ```
 
-The existing CLI keeps both token formats and changes only the run ID. It prints
-event IDs/topics, not payloads. This intentionally exercises ingestion policy
-even though a real device should suppress forbidden tokens before publishing.
-In PostgreSQL, replace `<live-run>` with `s07 run-id` output:
+`reset` deletes only the live run's rows: raw, SQL, traces, tokens and the F-02 fault. Other runs stay. Restarting `environment` opens the shutter and restores the starting values, and restarting `backend` clears the command history. The last line waits until everything is healthy and starts the sensors again.
 
-```sql
-SELECT event_id, stage, outcome, error_message, details
-FROM ingestion_trace_events WHERE run_id='<live-run>'
-AND event_id IN ('s07-event-01','s07-rule-05') ORDER BY occurred_at, trace_event_id;
-SELECT event_id FROM raw_events WHERE run_id='<live-run>'
-AND event_id IN ('s07-event-01','s07-rule-05');
-SELECT event_id FROM telemetry_events WHERE run_id='<live-run>'
-AND event_id IN ('s07-event-01','s07-rule-05');
-```
+`s07 reset --yes` alone is enough before you repeat a fixture that involves no command.
 
-Expect a suppression trace for each ID and no rows in the two data queries.
-Inspect ingestion logs for absence of the synthetic token. `s07 reset --yes`
-clears this run's traces; other runs must remain intact. A separate MQTT observer
-can confirm publication; its synthetic test capture is distinct from service logs.
+## 8. Failure runbook (F-01 to F-04)
 
-W3 handoff: `EventTransformer.prepare(raw)` returns sanitized ordinary telemetry
-or `None` for forbidden token-only input; the subscriber checks topic scope first.
-Allowed token-only input and token-only input with missing permission remain
-rejected without storage until W3's planned PR 15 provides the dedicated path.
-Extra tokens on ordinary readings are still discarded even when allowed.
-W3 must keep both token encodings out of ordinary raw/telemetry/log data when
-adding the dedicated store. Missing permission must not silently grant collection.
-W4's trace API still uses legacy UUID/event-stage filters; its read-API work must
-accept safe string event IDs plus `token_suppressed` / `suppressed` filters.
-Use the SQL inspection above until that API handoff is implemented.
-This PR does not execute X01's `close shutter` field: shutter control and state
-verification belong to W1/W4. No C01 end-to-end completion is claimed here.
+Before each one, run `docker compose exec backend python -m s07 reset --yes`, then check with queries 1 and 2 of section 4 that the event ID has no rows. Start the observer (section 3) with that event ID if you need the MQTT record. Afterwards, reset and run it again: the result must be the same.
 
-## C21 numeric rejection (W2)
-
-D-200 assigns one shared validator to W2. X21 (s07-bad-01) and X25
-(s07-failure-03) both send shelf_weight with the string value "bad".
-They now reject with `shelf_weight requires a finite number` before queueing
-or either data insert. Traces retain each fixture's own event/run/device IDs;
-invalid values are not echoed in the reason.
-
-Both shelf_weight and customer_count accept finite JSON integers/floats at the
-validation boundary. Strings (including "450"), Booleans, null, missing values,
-NaN and infinity are rejected. Valid numbers such as 450 and 450.5 pass validation
-without coercion. No new minimum/maximum or integer-only count policy is imposed.
-C21 does not implement numeric rule processing: numeric transformation reports
-`Numeric processing awaits W3 rule integration`. Valid numeric readings do not
-become product-code rows while that integration is pending.
-
-Use the Python 3.12 check commands in the C02 section below. The shared broker
-suite loads X21/X25 directly from the supplied fixture file, verifies their exact
-rejection reason and proves no queue/insert attempt occurs. The database suite
-reuses `C02_TEST_DATABASE_URL` for its isolated Postgres harness. It checks both
-IDs have zero raw/typed rows and durable rejection traces, while an unrelated
-run's accepted product row remains untouched. A fresh randomly named schema per
-real test supplies repeatable reset without deleting any team's run data.
-
-Read-only inspection (after delivery to a matching scoped topic):
-
-```sql
-SELECT event_id, run_id FROM raw_events
-WHERE event_id IN ('s07-bad-01', 's07-failure-03');
-SELECT event_id, run_id FROM telemetry_events
-WHERE event_id IN ('s07-bad-01', 's07-failure-03');
-SELECT event_id, run_id, device_id, stage, outcome, error_message
-FROM ingestion_trace_events
-WHERE event_id IN ('s07-bad-01', 's07-failure-03')
-ORDER BY occurred_at, trace_event_id;
-```
-
-Expected: no rows in either data query; message_rejected traces with the numeric
-reason. These automated checks are not independent MQTT observation or Earn's
-completed F-03 runtime evidence. CLI/reset and the rest of the S07 stack still
-require their agreed integrations.
-
-## C02 product ingestion (W2 implementation branch)
-
-This branch replaces the ingestion/schema boundary with S07 product-code support.
-The legacy gateway, dashboard SQL queries and runtime probe below still need W1,
-W4 and W5/6 updates. The full stack is not yet an S07 end-to-end demonstration.
-Valid numeric processing, W3 rule-function integration, token-only handling,
-retention, generated-secret wiring and the injection/reset CLI are follow-ups.
-
-The subscriber requires `PUBLIC_MQTT_RUN_ID` and listens at QoS 1 on
-`128-354/s07/<run_id>/telemetry/+`. Each payload must have matching run/device
-IDs and topic. Client IDs are `s07-<run_id>-ingestion-<index>`.
-Use the fixed `synthetic-run-01` only for local fixture checks; public runs need
-fresh unpredictable run IDs. The current Compose file does not set this variable.
-
-The unchanged X02 fixture is accepted without adding `type`/`metric` or rewriting
-its ID. It produces raw payload plus a typed string value `P-01`, unit `code`,
-status `accepted` and NULL numeric/rule outputs. PostgreSQL reserves `FULL`,
-so SQL queries must quote the agreed column as `"full"`. Raw commits first. A duplicate
-source ID records `raw_duplicate` and does not attempt typed persistence again.
-If typed persistence fails, raw stays committed and that ID remains missed.
-Trace rows include source event/run IDs, separate from the delivery trace UUID.
-
-### Repeatable local checks (PowerShell)
-
-Use a Python 3.12 environment with the repository requirements installed.
-The commands below assume a repo-local Python 3.12 environment at `.venv/checks`.
-Install all declared requirements there first; this needs package-index access.
-The development fallback used an existing dependency-equipped Python 3.12 image
-when local package installation was blocked by DNS.
+### F-01: the same message arrives twice (C23)
 
 ```powershell
-$env:Path = (Join-Path (Get-Location) '.venv/checks/Scripts') + ';' + $env:Path
-python --version
-python -m unittest discover -s tests -p test_broker_pipeline.py -v
-python -m unittest discover -s tests -p test_ingestion_database.py -v
-python -m unittest discover -s tests -p test_ingestion_shutdown.py -v
-python tools/project.py check
+docker compose exec backend python -m s07 inject X23 --repeat 2
 ```
 
-Database tests skip explicitly unless `C02_TEST_DATABASE_URL` is set. For an
-isolated disposable Postgres (no persistent volume, random loopback-only port):
+Expected for `s07-failure-01`: two messages on MQTT, **one** raw row, **one** SQL row (450 g, `low_stock`), and a trace with `raw_duplicate`.
+
+### F-02: one SQL write fails (C24)
 
 ```powershell
-docker run --detach --rm --name codex-s07-c02-check --publish 127.0.0.1::5432 --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18.6
-docker exec codex-s07-c02-check pg_isready -U postgres
-$portLine = docker port codex-s07-c02-check 5432
-$testPort = ($portLine -split ':')[-1]
-$env:C02_TEST_DATABASE_URL = "postgresql://postgres@127.0.0.1:$testPort/postgres"
-python -m unittest discover -s tests -p test_ingestion_database.py -v
-docker stop codex-s07-c02-check
-Remove-Item Env:C02_TEST_DATABASE_URL
-```
-
-Wait for `pg_isready` to report accepting connections before running tests.
-Use a different container name if this one already exists. Each real database test
-creates and removes only its own randomly named schema. The tests load X02 from
-`fixtures/scenario-cases.yml`, inspect real raw/typed values, exercise concurrent
-duplicate claims, and prove a typed constraint failure cannot undo raw acceptance.
-This infrastructure check is not the documented C24 one-shot fault demonstration.
-
-### Read-only inspection of an initialized S07 database
-
-```sql
-SELECT event_id, run_id, payload, observed_at, received_at
-FROM raw_events WHERE event_id = 's07-event-02';
-SELECT event_id, run_id, device_id, sensor_field, string_value,
-       numeric_value, unit, status, low_stock, "full", observed_at
-FROM telemetry_events WHERE event_id = 's07-event-02';
-SELECT event_id, run_id, stage, outcome, error_message
-FROM ingestion_trace_events WHERE event_id = 's07-event-02'
-ORDER BY occurred_at, trace_event_id;
-```
-
-`database/init.sql` applies only to new databases. Existing Lesson 11 volumes are
-not automatically migrated. Do not delete a team's database to apply this change.
-The agreed run-scoped reset CLI is not implemented here. Repeated automated C02
-checks reset by using fresh isolated stores/schemas, leaving other runs untouched.
-A manual X02 publisher can load its payload from the fixture and use paho's
-`publish.single` with the matching scoped topic, QoS 1 and the local broker.
-
-## C24 / F-02: one-shot typed SQL write failure
-
-This branch extends the shared `s07` CLI (D-202). Existing S07 databases need
-the additive fault-control table **before running the new ingestion writer**.
-In PowerShell, from the repository root:
-
-```powershell
-Get-Content database/c24-write-faults.sql -Raw | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U telemetry -d telemetry
-```
-
-This preserves event data. New databases get the table from `database/init.sql`.
-Do not remove existing volumes to apply it. The separate correction to the
-customer-count `full` status constraint is in the new-database initializer only;
-W3's customer-count integration must handle an existing constraint separately.
-
-Use a synthetic run with publishing paused during reset. Reset clears that run's
-telemetry, raw rows, traces and fault controls. Other runs remain intact.
-
-```sh
-docker compose exec backend python -m s07 reset --yes
-docker compose exec backend python -m s07 fault status
 docker compose exec backend python -m s07 fault arm
 docker compose exec backend python -m s07 inject X24
 docker compose exec backend python -m s07 fault status
 ```
 
-Initial status is `absent`; arm returns `armed`. After the write attempt it is
-`consumed`. Inspect the fixed ID: one raw row, zero typed rows, and a sanitized
-`database_write_failed` trace ending in `NotNullViolation`. The deliberately NULL
-status causes a real SQL INSERT error, while raw was already committed. The
-fixture's `write_fault` field cannot arm anything by itself.
+Expected for `s07-failure-02`: one raw row, **no** SQL row, a trace with `database_write_failed`, and fault status `consumed`.
 
-```sh
+Restore writes, then send a new event:
+
+```powershell
 docker compose exec backend python -m s07 fault restore
 docker compose exec backend python -m s07 inject X24 --recovery
 ```
 
-Restore returns `restored` and performs no replay. The failed ID stays **missed**.
-Recovery publishes `s07-failure-02-fresh` at `2026-11-25T12:24:01Z`; it should have
-one raw and one typed row, numeric value 450, `low_stock=true`, status `low_stock`.
-Plain `inject X24` redelivers the failed ID and must not repair it. Rearming
-requires another scoped reset; `fault restore` can also cancel an armed fault.
-`--recovery` cannot be combined with the random `--fresh-event-id` option.
+Expected: `s07-failure-02-fresh` has one raw and one SQL row. `s07-failure-02` still has no SQL row. It counts as **missed**, because nothing is replayed automatically (D-015).
 
-Replace `<live-run>` with `s07 run-id` output when running these read-only queries:
-
-```sql
-SELECT event_id, payload FROM raw_events
-WHERE run_id = '<live-run>' AND event_id IN ('s07-failure-02','s07-failure-02-fresh');
-SELECT event_id, numeric_value, status, low_stock FROM telemetry_events
-WHERE run_id = '<live-run>' AND event_id IN ('s07-failure-02','s07-failure-02-fresh');
-SELECT event_id, stage, error_message FROM ingestion_trace_events
-WHERE run_id = '<live-run>' AND event_id IN ('s07-failure-02','s07-failure-02-fresh')
-ORDER BY occurred_at, trace_event_id;
-```
-
-Finish with `s07 reset --yes`; verify both IDs absent, and fault status `absent`.
-Record independent MQTT observation separately from SQL inspection. Local broker
-and PostgreSQL checks do not establish browser, actuator or external broker results.
-
-## Observe the MQTT messages (planned PR 18)
-
-`s07 observe` is a separate MQTT client (`s07-<run_id>-observer`, QoS 1). It
-subscribes to this run's telemetry, command and state topics and prints one JSON
-line per message: time observed, topic, event ID and payload. It never shows a
-token value. Start it before you inject, because it only sees new messages.
+### F-03: an invalid number arrives (C25)
 
 ```powershell
-# Terminal 1
-docker compose exec -T backend python -m s07 observe --seconds 60 > observed.jsonl
-# Terminal 2, once terminal 1 says "observing run ..."
-docker compose exec backend python -m s07 inject X20
+docker compose exec backend python -m s07 inject X25
 ```
 
-- `--event-id s07-trace-01` keeps one event. For a command ID, it also keeps the
-  state reports that quote it as `command_event_id`.
-- `--count 1` stops after the first match. The exit code is 1 if nothing was
-  seen, and 2 if it never connected.
-- Run one observer per run: a second one takes over the first one's client ID.
-- If the broker connection drops, it says so and reconnects. Messages sent in
-  between are missing from the record.
+Expected for `s07-failure-03`: no raw row, no SQL row, and a trace with `message_rejected` and the reason `shelf_weight requires a finite number`.
 
-To use the public broker `test.mosquitto.org`, start a disposable stack with a new
-random run ID. Use synthetic data only: anyone can read that broker.
+### F-04: the database cannot be read (C26)
 
 ```powershell
+docker compose exec backend python -m s07 inject X26
+docker compose stop postgres
+```
+
+Open http://127.0.0.1:18080/api/v1/telemetry?event_id=s07-failure-04. Expected: HTTP 503 with `Telemetry data is temporarily unavailable.` and no internal details. It can take up to 10 seconds.
+
+On the dashboard, the cards say `Reading unavailable.`, and **Event lookup** for `s07-failure-04` says `Event lookup temporarily unavailable (HTTP 503)`.
+
+```powershell
+docker compose start postgres
+docker compose up --wait
+```
+
+Open the same address again. Expected: the same event, 450 g, `low_stock`. The dashboard recovers by itself, and **Event lookup** finds the event again.
+
+## 9. Use the public broker
+
+This sends the same messages through `test.mosquitto.org:1883`. **Anyone can read that broker**, so use synthetic data only and a new random run ID every time. Stop the default stack first, because both use the same ports.
+
+```powershell
+docker compose stop
 $env:IOT_RUN_ID = "s07-" + [guid]::NewGuid().ToString("N")
 docker compose -p s07-external -f compose.yaml -f compose.external.yaml up --build --wait
-docker compose -p s07-external -f compose.yaml -f compose.external.yaml exec -T backend python -m s07 observe --seconds 60 > observed.jsonl
+docker compose -p s07-external -f compose.yaml -f compose.external.yaml exec -T backend python -m s07 observe --seconds 60
+```
+
+In a second terminal, set the same `IOT_RUN_ID` and use `docker compose -p s07-external -f compose.yaml -f compose.external.yaml` in front of the commands from sections 3 to 8. Remove the stack when you are done:
+
+```powershell
 docker compose -p s07-external -f compose.yaml -f compose.external.yaml down --volumes
+Remove-Item Env:IOT_RUN_ID
 ```
 
-Stop the default stack first, because both use the same ports.
+The public broker is sometimes down. `observe` then ends with an error and exit code 2, instead of reporting that it saw nothing (exit code 1).
 
-## Start the stack
+## 10. Tests
 
-Run from this repository root. Use Docker with Compose v2, Python 3.12 and Node 22 for the supplied checks. The [Compose file](compose.yaml) builds the [simulator](Dockerfile), [API](backend-api/Dockerfile), [ingestion](ingestion/Dockerfile) and [frontend](frontend-web/Dockerfile). It starts the Gateway, simulator, local broker, PostgreSQL and web/API services. Published MQTT, API and web endpoints bind to loopback by default. [Group settings](group.yml) record the defaults and the [workflow guide](GITHUB-ACTIONS.md) gives the test commands. Keep the settings and documented commands aligned when customising the interface.
+Install Python 3.12 and Node 22 first. Create a separate Python environment once:
 
-```sh
-docker compose up --build --wait
-docker compose ps
-docker compose exec postgres pg_isready -U telemetry -d telemetry
-docker compose exec public-broker mosquitto_pub -h localhost -t healthcheck -m ok
+```powershell
+py -3.12 -m venv .venv
 ```
 
-Open [the API readiness endpoint](http://127.0.0.1:18000/api/v1/health) and [the dashboard](http://127.0.0.1:18080/).
+If that line fails, Python 3.12 is missing; do not go on with another version. Then:
 
-If startup fails, check `docker compose ps` and `docker compose logs gateway ingestion postgres backend`. Check the port mappings and use the browser's API requests to distinguish an empty history from a failed read. Restart with `docker compose down` followed by the startup command. This retains SQL data. For a disposable test, start with `docker compose -p s07-replay up --build --wait` and finish with `docker compose -p s07-replay down --volumes`. This erases that test project's database.
-
-## Legacy baseline: seed synthetic data
-
-These instructions exercise the Lesson 11 baseline.
-
-PostgreSQL init and backend startup apply the [migrations](database/). Use **Device registration** to register `t1` and `ac1`. Wait for Gateway activation and temperature history.
-
-To test ingestion at the Gateway output boundary, publish [the baseline temperature fixture](fixtures/baseline-temperature.json) using a fresh event UUID and current Unix timestamp in a temporary copy. On Linux or macOS a local MQTT client can publish using the following command. On Windows use the same client options with PowerShell syntax.
-
-```sh
-mosquitto_pub -h 127.0.0.1 -p 11883 -q 1 -t my-house/gw/out -f reading.json
+```powershell
+.venv\Scripts\Activate.ps1
+python --version
+python -m pip install -r requirements-ci.txt
+python tools/project.py install
+python -m unittest discover -s tests
+node --test tests/test_frontend_smoke.mjs
 ```
 
-## Legacy baseline: inspect readings and actuator state
+`python --version` must say 3.12.
 
-Use the dashboard ON/OFF controls to check the reported actuator state, freshness and Environment feedback. The [OpenAPI page](http://127.0.0.1:18000/api/doc) documents registration and actuator endpoints. Use `GET /api/v1/actuators` to inspect status and `POST /api/v1/actuators/ac1/commands` with `{"command":"set_power","value":true}` to send the baseline command.
+Tests that need a database are skipped unless you give them a disposable one:
 
-```sh
-docker compose exec postgres psql -U telemetry -d telemetry
+```powershell
+docker run --detach --rm --name s07-testdb --publish 127.0.0.1:25432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18.6
+$env:C02_TEST_DATABASE_URL = "postgresql://postgres@127.0.0.1:25432/postgres"
+$env:REGISTRATION_TEST_DATABASE_URL = $env:C02_TEST_DATABASE_URL
+$env:IDENTITY_TEST_DATABASE_URL = $env:C02_TEST_DATABASE_URL
+do { Start-Sleep 1 } until ((docker exec s07-testdb pg_isready -h 127.0.0.1 -U postgres) -match "accepting")
+python -m unittest discover -s tests
+docker stop s07-testdb
+Remove-Item Env:C02_TEST_DATABASE_URL, Env:REGISTRATION_TEST_DATABASE_URL, Env:IDENTITY_TEST_DATABASE_URL
 ```
 
-In the SQL client, substitute the emitted UUID for the example UUID in both queries.
+Never use the stack's own database here.
 
-```sql
-SELECT event_id, raw_event FROM telemetry_events
-WHERE event_id = 'b57c2762-e14a-40c5-96b1-7dc765304841';
-SELECT event_id, metric, numeric_value, unit, observed_at FROM telemetry_events
-WHERE event_id = 'b57c2762-e14a-40c5-96b1-7dc765304841';
+`python tools/project.py check` runs the pull request checks, evidence files included. After a merge, CI runs `python tools/project.py runtime`: it starts a disposable stack and traces X20 and one SHOP-01 reading to the dashboard API ([workflow guide](GITHUB-ACTIONS.md)).
+
+## 11. Limits, security and troubleshooting
+
+| Limit | Value |
+|---|---|
+| MQTT publish acknowledged | 2 s for a command, 10 s for `inject` |
+| Command without a matching state report | `timed_out` after 10 s |
+| Reported state | `stale` after 15 s or after a reconnect; it is then the last known state |
+| Token retention | 24 hours, checked every minute and at start |
+| Telemetry history without an event ID | last 5 minutes |
+
+**Security**
+- Tokens marked as not allowed are dropped at the device and again at ingestion (D-013). Allowed ones are kept only in `feature_tokens`, never in the raw table, SQL telemetry, traces or logs (D-013b).
+- The brokers accept anonymous clients. The operator check protects our API, not a message sent straight to the broker (D-014).
+- Ports are published on this computer only (`127.0.0.1`).
+
+**If something fails**
+- **Startup:** run `docker compose ps` and `docker compose logs gateway ingestion postgres backend`.
+- **A port is in use:** set the port variables from section 1.
+- **No readings:** check `docker compose logs sensors gateway`. An empty history is a 200 with no items; a failed read is a 503.
+- **Database errors after an update:** `database/init.sql` runs only on a new volume. Either start clean (section 1), or keep the data and apply the upgrades:
+
+```powershell
+Get-Content database/c24-write-faults.sql -Raw | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U telemetry -d telemetry
+Get-Content database/c05-token-suppression.sql -Raw | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U telemetry -d telemetry
+Get-Content database/c09-token-retention.sql -Raw | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U telemetry -d telemetry
 ```
 
-The baseline stores the raw JSON envelope and transformed fields on the same PostgreSQL row. Read history at `GET /api/v1/telemetry?device_id=synthetic-probe` and traces at `GET /api/v1/traces?event_id=<UUID>`. Refresh the dashboard and inspect the temperature history. The default history window is five minutes. To observe the end-to-end device path, register `t1` and use its Gateway-generated event ID from the history endpoint instead of injecting directly at the output.
+## 12. Project materials
 
-## External MQTT baseline test
-
-Use the provided [external overlay](compose.external.yaml) in a disposable project with simulated devices and synthetic readings. Use a fresh unpredictable alphanumeric run ID for each attempt. The Gateway, ingestion and control publisher use unique run-prefixed client IDs, broker `test.mosquitto.org:1883` and QoS 1. The application input and output are `iot-class/<run-id>/gw/in` and `iot-class/<run-id>/gw/out`. Keep credentials, protected data and physical equipment off the public broker. The public connection is a test transport.
-
-Stop the default stack to free the ports. Run these POSIX shell commands, or set `$env:IOT_RUN_ID` to a random value in PowerShell and use the equivalent environment variable expansion.
-
-```sh
-export IOT_RUN_ID="$(python -c 'import uuid; print(uuid.uuid4().hex)')"
-docker compose -p s07-external -f compose.yaml -f compose.external.yaml up --build --wait
-mosquitto_sub -h test.mosquitto.org -p 1883 -i "observe-${IOT_RUN_ID}" -q 1 -t "iot-class/${IOT_RUN_ID}/gw/out" -v
-```
-
-With the independent subscriber running, register `t1` and wait for its telemetry envelope. Match an observed UUID to the raw JSON, typed SQL and dashboard API results using the queries above. In a second terminal, a direct ingestion probe can publish a fresh fixture with `mosquitto_pub -h test.mosquitto.org -p 1883 -i "inject-${IOT_RUN_ID}" -q 1 -t "iot-class/${IOT_RUN_ID}/gw/out" -f reading.json`. Identify which observations came from the Gateway and which came from the injector. Record broker, topic, UUID, raw/SQL/UI results and limitations in group-answer YAML. Stop the independent subscriber and run `docker compose -p s07-external -f compose.yaml -f compose.external.yaml down --volumes` at the end of this disposable test. The local CI run uses the local broker.
-
-## AWS Shop transport
-
-For the assessed prototype, adapt the application-side transport to `test.mosquitto.org:1883` with QoS 1 and UTF-8 JSON. Set a fresh synthetic run ID and use `128-354/s07/{run_id}/telemetry/{device_id}`, `128-354/s07/{run_id}/command/{device_id}` and `128-354/s07/{run_id}/state/{device_id}`. Assign each participant a distinct `s07-{run_id}-{role}` client ID. Use the observer role to subscribe independently to the scoped topics and record topic, timestamp, payload and event ID. The external baseline above continues to use its `iot-class/<run-id>/gw/out` topic.
-
-Document the prototype injection, raw and processed lookups, 390 px browser view, authorised command, separate reported state referencing the command ID, and run-scoped reset. Use the [synthetic cases](fixtures/scenario-cases.yml) and preserve the observables when adapting the baseline.
-
-## Project materials
-
-- [Simulator configuration](configurations/) and source for [devices](devices/), [sensors](sensors/), [actuators](actuators/), [Environment](environment/), [Gateway](gateway/), [ingestion](ingestion/), [API](backend-api/) and [dashboard](frontend-web/)
-
-- [Student guide](STUDENT-GUIDE.md), [scenario stories](SCENARIO.md), [synthetic cases](fixtures/scenario-cases.yml) and [rubric](RUBRIC.md)
-- [AI evidence guide](AI-EVIDENCE.md) and [YAML schemas and examples](template/)
-- [GitHub Actions guide](GITHUB-ACTIONS.md), [PR workflow](.github/workflows/check-project.yml) and [merge workflow](.github/workflows/build-submission.yml)
-- [Device dependencies](requirements.txt), [API dependencies](backend-api/requirements.txt), [ingestion dependencies](ingestion/requirements.txt), [CI dependencies](requirements-ci.txt) and [baseline tests](tests/)
-- [Student validation](tools/validate.py) and [build, runtime and ZIP command](tools/project.py). The merge generates `evidence/run.yml`, `evidence/runtime.yml` and `evidence/tests.yml`.
+- Source: [configuration](configurations/), [devices](devices/), [sensors](sensors/), [actuators](actuators/), [environment](environment/), [gateway](gateway/), [ingestion](ingestion/), [API](backend-api/), [dashboard](frontend-web/), [database](database/) and the [`s07` tool](tools/s07/)
+- Course: [student guide](STUDENT-GUIDE.md), [scenario](SCENARIO.md), [synthetic cases](fixtures/scenario-cases.yml), [rubric](RUBRIC.md), [AI evidence guide](AI-EVIDENCE.md) and [YAML schemas](template/)
+- CI: [workflow guide](GITHUB-ACTIONS.md), [pull request check](.github/workflows/check-project.yml), [submission build](.github/workflows/build-submission.yml), [validation](tools/validate.py) and [build and runtime command](tools/project.py)
+- Settings: [group settings](group.yml) and dependencies for the [devices](requirements.txt), [API](backend-api/requirements.txt), [ingestion](ingestion/requirements.txt) and [CI](requirements-ci.txt)
