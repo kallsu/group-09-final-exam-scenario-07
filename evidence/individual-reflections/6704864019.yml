@@ -1,0 +1,74 @@
+# Personal account reviewed and explicitly confirmed by Timila.
+# Code generation and detailed agent-run tests remain attributed to Codex.
+# Manual tests are self-reported at PR level; no exact commands or outcomes are invented.
+student_id: '6704864019'
+reflections:
+- topic: Contribution and attribution
+  reflection: 'My assigned W2 work covered C02 product ingestion, C21 validation and C24/F-02. I
+    also took on personal-record removal, ingestion token suppression and the backend operator API.
+    These implementations merged as PRs #5, #6, #18, #21, #22 and #31. I made the decisions at each
+    step and directed changes to the implementation as the work progressed. AI generated the code,
+    which I approved and added to the project. I do not claim that I manually wrote all of that code.
+    I also requested reviews and authorized particular approvals and merges as co-integrator.'
+  evidence_refs:
+  - DECISIONS.md
+  - ingestion/database.py
+  - ingestion/event_transformer.py
+  - backend-api/app/services/actuator_service.py
+  - tests/test_ingestion_faults.py
+- topic: AI verification and personal testing
+  reflection: 'I asked for step-by-step plans, explanations for the viva, fixture checks and test
+    results before authorizing publication. Codex generated implementation and test code and ran
+    the detailed checks recorded in my AI-use file. I also personally tested and approved work associated
+    with GitHub PRs #11, #21, #22, #25, #32 and #37. My references to planned PR 08/09 mean personal-record
+    removal and token suppression, which are GitHub #21/#22. I have not supplied exact commands,
+    timestamps or per-case outcomes for my personal runs, so I do not present the agent''s detailed
+    test counts as my own manual results. I used no other AI tools outside this chat.'
+  evidence_refs:
+  - AI-EVIDENCE.md
+  - evidence/ai-use/6704864019.yml
+  - DECISIONS.md
+  - README.md
+  - tests/test_ingestion_faults.py
+  - tests/test_actuator_api.py
+- topic: Challenges and learning
+  reflection: The hardest technical part for me was understanding how the devices communicated and
+    worked together. It was also difficult to coordinate everyone's work and follow changes across
+    the team's different parts of the system. Working through these challenges helped me understand
+    the complete system rather than only my own W2 tasks. I can now confidently explain how our IoT
+    system works and how its devices and actuators communicate and coordinate with each other.
+  evidence_refs:
+  - README.md
+  - DECISIONS.md
+  - configurations/constants.py
+  - gateway/gateway.py
+  - ingestion/subscriber.py
+  - backend-api/app/services/actuator_service.py
+- topic: A decision I made during AI-assisted work
+  reflection: AI proposed new code before checking the latest updates from the group and before following
+    the pull-request workflow. I stopped that work and asked it to check the updates first. I then
+    continued directing the changes with AI. This mattered because our components depended on teammates'
+    interfaces, and making changes against an older version could conflict with their work. AI generated
+    the code; my contribution was recognizing that the group's current work needed to be checked
+    and deciding how to proceed.
+  evidence_refs:
+  - DEVELOPMENT-TIMELINE.md
+  - DECISIONS.md
+  - evidence/ai-use/6704864019.yml
+- topic: Development effort
+  reflection: I accept Juji's estimate of approximately 12 hours for my contribution, including development,
+    coordination, reviewing and testing. This is an estimate rather than a measured timesheet. The
+    estimate does not establish a monetary development cost without a sourced hourly rate.
+  evidence_refs:
+  - evidence/cost-benefit.yml
+ai_entry_ids:
+- AI-C02
+- AI-C21
+- AI-C24
+- AI-PR08
+- AI-PR09
+- AI-PR17
+- AI-PR32-REVIEW
+- AI-FINAL-REVIEW-SUMMARY
+- AI-HUMAN-REVIEW
+integrity_confirmation: true

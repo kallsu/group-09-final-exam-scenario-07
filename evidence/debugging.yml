@@ -1,0 +1,53 @@
+# Timila reviewed and confirmed F-02. Other owners must complete their own sections.
+# F-01 BMK, F-03 Earn, F-04 Raymond remain unfinished owner templates.
+# Only edit your assigned case; pull before pushing.
+cases:
+- id: F-01
+  student_id: '6704960017'
+  trigger: 'S07-X23: Publish the same event ID twice.'
+  observed: ''
+  diagnosis: ''
+  rerun_outcome: ''
+  evidence_refs: []
+- id: F-02
+  student_id: '6704864019'
+  trigger: Reset synthetic run, s07 fault arm, then inject X24; one real typed INSERT NotNullViolation
+    for s07-failure-02.
+  observed: 'Agent-executed checks under Timila''s authorization, reviewed and confirmed by her:
+    Independent MQTT observer captured source at 2026-12-12T07:16:56.614315+00:00. SQL: failed ID
+    raw=1 typed=0; consumed marker and sanitized database_write_failed trace. In the later README
+    review on 039a53e, the same F-02 sequence was repeated twice with resets: failed raw/typed=1/0,
+    fault consumed; fresh raw/typed=1/1.'
+  diagnosis: Raw committed before rule/typed write. Deliberately NULL typed status violates NOT NULL;
+    separate fault-consumption transaction prevents rearming after rollback. This is the mechanism
+    documented in D-202; a fixture field alone does not arm the fault.
+  rerun_outcome: 'Restore and duplicate left failed ID missed (1/0). X24 --recovery used s07-failure-02-fresh
+    and fixture fresh timestamp, raw=1 typed=1, 450 g low_stock=true. Reset verified both IDs absent.
+    Other-run and concurrency checks passed in PostgreSQL tests. Verification scope: initial local
+    MQTT/subscriber/worker/PostgreSQL, then disposable Compose with cached dependency images/current
+    source because Docker Hub DNS failed. The later repetitions are not proof that the literal clean
+    build passed at that stage. External MQTT and a personal manual rerun by Timila are not claimed.'
+  evidence_refs:
+  - DECISIONS.md
+  - ingestion/database.py
+  - database/init.sql
+  - database/c24-write-faults.sql
+  - tools/s07/cli.py
+  - tests/test_ingestion_faults.py
+  - fixtures/scenario-cases.yml
+  - README.md
+- id: F-03
+  student_id: '6704860014'
+  trigger: 'S07-X25: Publish the invalid numeric value.'
+  observed: ''
+  diagnosis: ''
+  rerun_outcome: ''
+  evidence_refs: []
+- id: F-04
+  student_id: '6804860002'
+  trigger: 'S07-X26: Inject the event, stop PostgreSQL, check the read failure, then restore and
+    read the same event.'
+  observed: ''
+  diagnosis: ''
+  rerun_outcome: ''
+  evidence_refs: []
