@@ -262,6 +262,40 @@ Finish with `s07 reset --yes`; verify both IDs absent, and fault status `absent`
 Record independent MQTT observation separately from SQL inspection. Local broker
 and PostgreSQL checks do not establish browser, actuator or external broker results.
 
+## Observe the MQTT messages (planned PR 18)
+
+`s07 observe` is a separate MQTT client (`s07-<run_id>-observer`, QoS 1). It
+subscribes to this run's telemetry, command and state topics and prints one JSON
+line per message: time observed, topic, event ID and payload. It never shows a
+token value. Start it before you inject, because it only sees new messages.
+
+```powershell
+# Terminal 1
+docker compose exec -T backend python -m s07 observe --seconds 60 > observed.jsonl
+# Terminal 2, once terminal 1 says "observing run ..."
+docker compose exec backend python -m s07 inject X20
+```
+
+- `--event-id s07-trace-01` keeps one event. For a command ID, it also keeps the
+  state reports that quote it as `command_event_id`.
+- `--count 1` stops after the first match. The exit code is 1 if nothing was
+  seen, and 2 if it never connected.
+- Run one observer per run: a second one takes over the first one's client ID.
+- If the broker connection drops, it says so and reconnects. Messages sent in
+  between are missing from the record.
+
+To use the public broker `test.mosquitto.org`, start a disposable stack with a new
+random run ID. Use synthetic data only: anyone can read that broker.
+
+```powershell
+$env:IOT_RUN_ID = "s07-" + [guid]::NewGuid().ToString("N")
+docker compose -p s07-external -f compose.yaml -f compose.external.yaml up --build --wait
+docker compose -p s07-external -f compose.yaml -f compose.external.yaml exec -T backend python -m s07 observe --seconds 60 > observed.jsonl
+docker compose -p s07-external -f compose.yaml -f compose.external.yaml down --volumes
+```
+
+Stop the default stack first, because both use the same ports.
+
 ## Start the stack
 
 Run from this repository root. Use Docker with Compose v2, Python 3.12 and Node 22 for the supplied checks. The [Compose file](compose.yaml) builds the [simulator](Dockerfile), [API](backend-api/Dockerfile), [ingestion](ingestion/Dockerfile) and [frontend](frontend-web/Dockerfile). It starts the Gateway, simulator, local broker, PostgreSQL and web/API services. Published MQTT, API and web endpoints bind to loopback by default. [Group settings](group.yml) record the defaults and the [workflow guide](GITHUB-ACTIONS.md) gives the test commands. Keep the settings and documented commands aligned when customising the interface.
