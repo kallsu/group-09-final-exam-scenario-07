@@ -2,7 +2,6 @@ name: lesson11
 
 x-common: &common
   build: .
-  image: iot-lesson-11-simulator:local
   restart: unless-stopped
 
 services:
