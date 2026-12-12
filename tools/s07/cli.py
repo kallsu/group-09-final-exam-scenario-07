@@ -9,9 +9,9 @@
 `inject` sets `run_id` to the live run so ingestion accepts the message
 (ingestion/subscriber.py rejects any other run). `event_id` and `device_id` are
 preserved, as the spec requires (fixture "interfaces.simulator_injection");
-`--fresh-event-id` gives a rerun a new ID. X06, X07 and X08 state rule inputs
-instead of a sensor reading, so they are converted to the standard telemetry
-envelope first (D-503). Every other payload is published as it is.
+`--fresh-event-id` gives a rerun a new ID. Rule fixtures X06 through X09 are
+converted to the standard telemetry envelope. X09 sets its timestamp from the
+fixture's token age relative to the injection time (D-301).
 `reset` deletes only the live run's rows.
 """
 import argparse
@@ -20,6 +20,7 @@ import os
 import re
 import secrets
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 def _default_fixtures():
@@ -42,9 +43,9 @@ TOPIC = "128-354/s07/{run_id}/{channel}/{device_id}"
 TELEMETRY_KINDS = {"valid_telemetry", "invalid_telemetry", "recovery"}
 
 # Run-scoped tables, children before parents (telemetry_events references
-# raw_events). Table names are constants, never user input. W3 adds its token
-# table here when it exists (D-013b).
-RESET_TABLES = ("telemetry_events", "raw_events", "ingestion_trace_events", "ingestion_write_faults")
+# raw_events). Table names are constants, never user input.
+RESET_TABLES = ("telemetry_events", "raw_events", "ingestion_trace_events",
+                "ingestion_write_faults", "feature_tokens")
 
 
 # D-503: rule fixtures -> standard envelope, keyed by the field with the reading:
@@ -95,10 +96,25 @@ def resolve_fixtures(ref, scenario):
     return [fixtures[fid] for fid in case["fixture_ids"]]
 
 
-def to_envelope(payload):
-    """Return a copy of the payload, with a rule fixture converted to telemetry (D-503)."""
+def to_envelope(payload, *, now=None):
+    """Return a copy of the payload, converting rule inputs to telemetry where necessary."""
     if "sensor_field" in payload:
         return dict(payload)
+    if "feature_token" in payload and ("retention_h" in payload or "token_age_h" in payload):
+        age = payload.get("token_age_h")
+        if type(age) is not int or age < 0:
+            raise CliError("token_age_h requires a non-negative whole number of hours")
+        if payload.get("retention_h") != 24:
+            raise CliError("retention_h is missing or does not match the 24-hour rule")
+        reference = now if now is not None else datetime.now(timezone.utc)
+        try:
+            observed_at = reference - timedelta(hours=age)
+        except OverflowError:
+            raise CliError("token_age_h is outside the supported range") from None
+        envelope = {k: v for k, v in payload.items() if k not in ("feature_token", "token_age_h", "retention_h")}
+        return {**envelope, "sensor_field": "feature_token", "value": payload["feature_token"],
+                "unit": "token", "collection_allowed": payload.get("collection_allowed", True),
+                "timestamp": observed_at.isoformat().replace("+00:00", "Z")}
     for source, (sensor_field, unit, rule_input, matches) in RULE_FIXTURES.items():
         if source not in payload:
             continue

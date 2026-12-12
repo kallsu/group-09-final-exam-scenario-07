@@ -292,17 +292,45 @@ class TokenSuppressionTests(unittest.TestCase):
         self.assertNotIn("token_suppressed", [row["stage"] for row in self.store.stages])
         self.assertTrue(self.queue.empty())
 
-    def test_allowed_or_missing_permission_token_input_waits_for_w3_without_storage(self):
+    def test_missing_permission_rejects_token_input_without_storage(self):
         for ref in ("X01", "X05"):
             topic, source = self.fixture(ref)
-            for permission in (True, None):
-                raw = {**source, "collection_allowed": permission}
-                if permission is None:
-                    del raw["collection_allowed"]
+            raw = {key: value for key, value in source.items() if key != "collection_allowed"}
+            self.subscriber.on_message(None, None, message(topic, raw))
+            self.assertEqual(self.store.stages[-1]["stage"], "message_rejected")
+        self.assertTrue(self.queue.empty())
+        self.assertNotIn("synthetic-token-A", json.dumps(self.store.stages, default=str))
+
+    def test_allowed_shop_token_reaches_only_dedicated_store(self):
+        topic, source = self.fixture("X02")
+        value = "synthetic-token-A"
+        raw = {**source, "sensor_field": "feature_token", "value": value,
+               "unit": "token", "collection_allowed": True}
+        self.subscriber.on_message(None, None, message(topic, raw))
+        prepared, trace = self.queue.get_nowait()
+        self.assertEqual(prepared.value, value)
+        self.assertNotIn(value, repr(prepared))
+        worker = Worker(self.queue, self.store, self.transformer)
+        with patch.object(self.store, "insert_feature_token", create=True, return_value="inserted") as insert:
+            worker.process(prepared, trace)
+            insert.assert_called_once_with(prepared)
+        self.assertEqual(self.store.stages[-1]["stage"], "database_inserted")
+        with patch.object(self.store, "insert_feature_token", create=True, side_effect=RuntimeError(value)):
+            worker.process(prepared, trace)
+        self.assertEqual(self.store.stages[-1]["stage"], "database_write_failed")
+        self.assertFalse(self.store.raw_events)
+        self.assertFalse(self.store.events)
+        self.assertNotIn(value, json.dumps(self.store.stages, default=str))
+
+    def test_malformed_allowed_token_values_are_rejected(self):
+        topic, source = self.fixture("X02")
+        for value in (None, 4, "  ", "invalid\0value", "\ud800"):
+            with self.subTest(value=value):
+                raw = {**source, "sensor_field": "feature_token", "value": value,
+                       "unit": "token", "collection_allowed": True}
                 self.subscriber.on_message(None, None, message(topic, raw))
                 self.assertEqual(self.store.stages[-1]["stage"], "message_rejected")
         self.assertTrue(self.queue.empty())
-        self.assertNotIn("synthetic-token-A", json.dumps(self.store.stages, default=str))
 
     def test_mixed_reading_is_sanitized_before_queue_and_still_stored(self):
         topic, source = self.fixture("X02")

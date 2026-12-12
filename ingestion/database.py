@@ -42,6 +42,32 @@ class Database:
                     raise ValueError("event_id belongs to a different scope")
         return inserted
 
+    def insert_feature_token(self, token):
+        """Store only active tokens. Redelivery cannot refresh an existing token's lifetime."""
+        with self.pool.connection() as conn:
+            result = conn.execute("""WITH age AS (
+                    SELECT %s::timestamptz AS observed_at, statement_timestamp() AS received_at
+                ), inserted AS (
+                    INSERT INTO feature_tokens (event_id,run_id,device_id,observed_at,received_at,token_value)
+                    SELECT %s,%s,%s,observed_at,received_at,%s FROM age
+                    WHERE observed_at BETWEEN received_at - INTERVAL '24 hours' AND received_at
+                    ON CONFLICT (event_id) DO NOTHING RETURNING event_id
+                )
+                SELECT CASE WHEN EXISTS (SELECT 1 FROM inserted) THEN 'inserted'
+                            WHEN observed_at > received_at THEN 'future'
+                            WHEN observed_at < received_at - INTERVAL '24 hours' THEN 'expired'
+                            ELSE 'duplicate' END FROM age""",
+                (token.observed_at, token.event_id, token.run_id, token.device_id, token.value)).fetchone()[0]
+        return result
+
+    def erase_expired_feature_tokens(self, as_of=None):
+        """Erase observations strictly older than 24 hours against one database clock value."""
+        with self.pool.connection() as conn:
+            conn.execute("SET LOCAL statement_timeout = '5s'")
+            return conn.execute("""DELETE FROM feature_tokens
+                WHERE observed_at < COALESCE(%s::timestamptz, statement_timestamp()) - INTERVAL '24 hours'""",
+                (as_of,)).rowcount
+
     def insert_typed(self, event):
         # Commit consumption separately: the deliberately failed INSERT must not
         # roll this back and accidentally re-arm the one-shot fault (D-202).

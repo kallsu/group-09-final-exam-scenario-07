@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ingestion"))
 # These tests replace the external pool entirely; no database driver pool is
@@ -67,6 +67,17 @@ class IngestionShutdownTests(unittest.TestCase):
 
     def test_failed_disconnect_still_stops_other_subscribers(self):
         self.exercise(interrupted=True, disconnect_failure=True)
+
+    def test_token_retention_retries_after_a_failed_sweep(self):
+        store = Mock()
+        store.erase_expired_feature_tokens.side_effect = [RuntimeError("sensitive details"), 1]
+        stop = Mock()
+        stop.is_set.side_effect = [False, False, True]
+        with self.assertLogs(level="ERROR") as logs:
+            application.run_token_retention(store, stop)
+        self.assertEqual(store.erase_expired_feature_tokens.call_count, 2)
+        self.assertEqual(stop.wait.call_args_list, [call(60), call(60)])
+        self.assertEqual(logs.output, ["ERROR:root:Feature token retention sweep failed"])
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import logging
 import os
 from queue import Queue
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic
 
 from psycopg_pool import ConnectionPool
@@ -10,6 +10,16 @@ from database import Database
 from event_transformer import EventTransformer
 from subscriber import Subscriber
 from worker import Worker
+
+
+def run_token_retention(store, stop):
+    """Sweep at startup and once a minute until the application shuts down."""
+    while not stop.is_set():
+        try:
+            store.erase_expired_feature_tokens()
+        except Exception:
+            logging.error("Feature token retention sweep failed")
+        stop.wait(60)
 
 
 class IngestionApplication:
@@ -46,6 +56,10 @@ class IngestionApplication:
                 Thread(target=Worker(queue, store, transformer).run, name=f"transformer-{index + 1}", daemon=True).start()
             threads = []
             clients = []
+            retention_stop = Event()
+            retention = Thread(target=run_token_retention, args=(store, retention_stop),
+                               name="token-retention", daemon=True)
+            retention.start()
             try:
                 for index in range(subscribers):
                     subscriber = Subscriber(host, port, queue, store, transformer, index + 1, subscribers)
@@ -58,6 +72,7 @@ class IngestionApplication:
                 for thread in threads:
                     thread.join()
             finally:
+                retention_stop.set()
                 # Stop MQTT callbacks before the shared pool context closes.
                 for client in clients:
                     try:
@@ -67,3 +82,4 @@ class IngestionApplication:
                 deadline = monotonic() + 2
                 for thread in threads:
                     thread.join(timeout=max(0, deadline - monotonic()))
+                retention.join(timeout=12)
