@@ -1,0 +1,28 @@
+student_id: '6704860014'
+reflections:
+- topic: Low stock and the raw-first write order
+  reflection: >-
+    I’d tell Raymond we save the original weight first so we can still see what
+    the sensor reported if the rule or the next database write fails. Exactly
+    500 g is normal because the rule only flags weights below 500 g.
+  evidence_refs:
+  - DECISIONS.md
+  - ingestion/worker.py
+  - ingestion/rules.py
+  - tests/test_ingestion_database.py
+- topic: Interpreting the F-03 automated checks
+  reflection: >-
+    The empty queue and the lack of rows for X25 in either table showed me that
+    the invalid reading was rejected before it got to the worker. To verify that
+    on the live stack, I’d publish X25 over MQTT, match the rejection trace and its
+    reason to the event ID, check both tables for that ID, and repeat the check
+    after resetting that run.
+  evidence_refs:
+  - evidence/debugging.yml
+  - tests/test_ingestion_database.py
+  - README.md
+ai_entry_ids:
+- AI-C03-C07
+- AI-C03-C07-REWORK
+- AI-C04-C08
+- AI-C09

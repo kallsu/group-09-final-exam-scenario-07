@@ -38,11 +38,35 @@ cases:
   - README.md
 - id: F-03
   student_id: '6704860014'
-  trigger: 'S07-X25: Publish the invalid numeric value.'
-  observed: ''
-  diagnosis: ''
-  rerun_outcome: ''
-  evidence_refs: []
+  trigger: >-
+    S07-X25 supplies an invalid shelf_weight string for source event
+    s07-failure-03. The automated test delivered the fixture to the subscriber
+    with an isolated PostgreSQL database. Live procedure pending: publish the
+    same fixture over MQTT on a scoped run using the README runbook.
+  observed: >-
+    Earn reviewed Codex’s automated findings. The trace showed message_rejected
+    with the reason "shelf_weight requires a finite number". The queue was empty
+    and there were zero rows for s07-failure-03 in both raw_events and
+    telemetry_events. There is no attributable live run ID or live observation
+    in Earn’s record.
+  diagnosis: >-
+    The subscriber validates the shelf_weight value before queueing a reading.
+    The empty queue and absence of rows show X25 stopped during validation,
+    before the worker could write telemetry. Timila implemented the shared
+    validation and rejection reason under D-200.
+  rerun_outcome: >-
+    The automated test delivered the same event ID twice and observed two
+    reason-bearing rejections with neither data row. A live rerun after a
+    run-scoped reset or with a fresh ID is pending. Its expected outcome is the
+    same rejection trace and zero raw and typed rows for the injected ID.
+  evidence_refs:
+  - fixtures/scenario-cases.yml
+  - DECISIONS.md
+  - ingestion/event_transformer.py
+  - ingestion/subscriber.py
+  - tests/test_ingestion_database.py
+  - evidence/ai-use/6704864019.yml
+  - README.md
 - id: F-04
   student_id: '6804860002'
   trigger: 'S07-X26: Inject the event, stop PostgreSQL, check the read failure, then restore and
