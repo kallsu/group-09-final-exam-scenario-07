@@ -2,7 +2,7 @@
 
 **Project:** Group 09 · Scenario S07 "AWS Shop"
 **Team:** Juji (W5/6, integrator), Timila (W2, co-integrator), BMK (W1), Earn (W3), Raymond (W4)
-**Last updated:** 2026-12-12. 16 of 24 planned PRs are merged. Steps 23 to 26 are pushes to the shared `evidence` branch, not PRs.
+**Last updated:** 2026-12-12. 19 of 24 planned PRs are merged. Steps 23 to 26 are pushes to the shared `evidence` branch, not PRs.
 
 > **Shared copy.** This file is in the repository. Delete any older copy you have, then run `git pull`. Only Juji edits it, so it never conflicts; tell Juji what to change.
 >
@@ -43,11 +43,11 @@ PRs in the same wave can be developed in parallel. Merge them one at a time in t
 | 3 | 12 | Juji | BMK | Fix the 3 roster-related test failures; move Docker images to Python 3.14 (D-016) | 04 | Full test suite has 0 failures on 3.12; all images build | ✅ GitHub #19 |
 | 4 | 13 | BMK | Timila | SHOP-01 shutter, product display, shelf indicator and entrance display; command in, state report out (C01, C22 device side) | 07 | Each command gives a separate state report quoting the command ID; no token collected after the shutter closes; documented shutter reset | ✅ GitHub #25 |
 | 4 | 14 | Timila | Earn | C24 / F-02: one-shot SQL write failure for a chosen event ID | 05 | Failed ID is in raw but not SQL and stays missed; the fresh ID is in both; repeatable after reset | ✅ GitHub #18 |
-| 4 | 15 | Earn | Raymond | C09: allowed tokens in their own table, erased after 24 h (D-013b); CLI support for X09; reset covers the table | 09 | 25 h token erased, exactly 24 h kept; token never in raw, SQL telemetry or logs | 🟡 GitHub #28 approved by Raymond; `token_expired` line still to add |
-| 4 | 16 | Raymond | Juji | Dashboard for a 390 px phone: latest readings, event ID, low stock, full, P-01 information (C06, C08, C20 view) | 08, 10, 11 | X20, X06 and X08 show the same ID, value, unit and status as SQL at 390 px | ⬜ |
-| 4 | 17 | Timila (took over from Raymond) | Juji | Operator-only command API on the S07 command topic; matches state reports to commands (D-014, D-017, D-205) | 04, 08 | 401 without a token, 403 without the operator scope, 202 with it; command seen on the S07 topic | 🟡 GitHub #31, draft |
+| 4 | 15 | Earn | Raymond | C09: allowed tokens in their own table, erased after 24 h (D-013b); CLI support for X09; reset covers the table | 09 | 25 h token erased, exactly 24 h kept; token never in raw, SQL telemetry or logs | ✅ GitHub #28; `token_expired` filter moves to 16 |
+| 4 | 16 | Raymond | Juji | Dashboard for a 390 px phone: latest readings, event ID, low stock, full, P-01 information (C06, C08, C20 view) | 08, 10, 11 | X20, X06 and X08 show the same ID, value, unit and status as SQL at 390 px | 🔵 can start now |
+| 4 | 17 | Timila (took over from Raymond) | Juji | Operator-only command API on the S07 command topic; matches state reports to commands (D-014, D-017, D-205) | 04, 08 | 401 without a token, 403 without the operator scope, 202 with it; command seen on the S07 topic | ✅ GitHub #31 |
 | 4 | 18 | Juji | BMK | `s07 observe`: independent MQTT observer; run on `test.mosquitto.org` | 07 | Observer records topic, time, event ID and payload of a SHOP-01 reading over the public broker | ✅ GitHub #27; public-broker check still open |
-| 4 | 19 | Juji | BMK | Move the CI runtime probes, `group.yml` and stack tests from Lesson 11 to SHOP-01 | 07, 11 | `python tools/project.py runtime` passes locally | 🟡 GitHub #29 open, ready to merge |
+| 4 | 19 | Juji | BMK | Move the CI runtime probes, `group.yml` and stack tests from Lesson 11 to SHOP-01 | 07, 11 | `python tools/project.py runtime` passes locally | ✅ GitHub #29 |
 | 5 | 20 | Raymond | Juji | Dashboard controls and reported state for all four actuators (C01, C02, C03, C04, C22) | 13, 16, 17 | Operator sends each command from the phone view and sees the matching reported state; refused without a token | ⬜ |
 | 5 | 21 | Raymond | Juji | C26 / F-04: safe response when SQL cannot be read | 11, 16 | API returns 503 with no internal details, dashboard shows a safe message, and the same event is readable after restart | ⬜ |
 | 5 | 22 | Juji | BMK | README: clean start, inspection, commands, reset and F-01 to F-04 runbook; full C20 trace | 12, 14, 15, 18, 19, 20, 21 | Two clean starts in a row work from the README alone; C20 and F-01 to F-04 reproduced by someone other than the author | ⬜ |
@@ -60,9 +60,9 @@ PRs in the same wave can be developed in parallel. Merge them one at a time in t
 
 Notes on the order:
 
-- **Critical path:** 16 and 17 → 20 → 22 → evidence → 27. Raymond owns 16, 20 and 21, so review them quickly. Timila took over 17.
+- **Critical path:** 16 → 20 and 21 → 22 → evidence → 27. Everything left waits on 16, the phone dashboard (Raymond).
 - 08 is merged, so Raymond can build 17 after 11. 09 is merged, so Earn can start 15.
-- 16 of 24 planned PRs are merged. Open: Juji's 19 (GitHub #29), Earn's 15 (GitHub #28) and Timila's 17 (GitHub #31). Raymond's 16 (dashboard) is now the critical work.
+- 19 of 24 planned PRs are merged and none are open. 16 also adds `"token_expired"` to the stage list in `backend-api/app/routes/telemetry_routes.py`, because filtering traces by that stage still gives 400.
 - Steps 23 to 26 have no PRs and can run at the same time, once 22 is merged. Everyone pushes to the shared `evidence` branch (section 12), and 27 brings it into `main` as one PR. Draft the text while building the feature. Send story drafts to Juji, who assembles them in 27 (D-006).
 - "Check project" stays red on the missing `evidence/group-answer.yml` until 27. Until then CI never reaches our tests, so run the local checks in section 6 for every PR.
 
@@ -126,8 +126,8 @@ flowchart TD
 
     classDef merged fill:#d1fae5,stroke:#059669,color:#064e3b
     classDef ready fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    class P,R1,T2,T3,J4,E5,J6,T14,E10,J12,T8,T9,B7,B13,J18,R11 merged
-    class R16,R17,E15,J19 ready
+    class P,R1,T2,T3,J4,E5,J6,T14,E10,J12,T8,T9,B7,B13,J18,R11,E15,R17,J19 merged
+    class R16 ready
 ```
 
 Green is merged, blue has every required PR merged. Steps 23 to 26 are pushes, not PRs.
@@ -137,10 +137,10 @@ Green is merged, blue has every required PR merged. Steps 23 to 26 are pushes, n
 | Member | Merged | Still to ship, in order | Branches |
 |---|---|---|---|
 | BMK | 07, 13 | 23 (push) | `evidence` |
-| Timila | 02, 03, 08, 09, 14 | 17, 24 (push) | `w2/operator-commands`, `evidence` |
-| Earn | 05, 10 | 15, 25 (push) | `w3/c09-token-retention`, `evidence` |
+| Timila | 02, 03, 08, 09, 14, 17 | 24 (push) | `evidence` |
+| Earn | 05, 10, 15 | 25 (push) | `evidence` |
 | Raymond | 11 | 16, 20, 21, 26 (push) | `w4/phone-dashboard`, `w4/dashboard-controls`, `w4/c26-read-outage`, `evidence` |
-| Juji | 01, 04, 06, 12, 18 | 19, 22, 27 | `w5/ci-shop-probes`, `w5/readme-runbook`, `evidence` |
+| Juji | 01, 04, 06, 12, 18, 19 | 22, 27 | `w5/readme-runbook`, `evidence` |
 
 The number of PRs does not measure contribution: some PRs are much larger than others. Everyone also reviews PRs, completes the Canvas peer reviews, and reads every PR and `DECISIONS.md` before the viva.
 
@@ -366,3 +366,5 @@ I am <name>, owner of <W#> in the plan above. My task now: planned PR or step <n
 | 2026-12-12 | `test.mosquitto.org` accepted one connection at 12:02 UTC, then refused 8 of 8 at 12:03. Still not usable; public-broker check not run. GitHub #28 is out of draft, and Raymond will approve it once `token_expired` is added. |
 | 2026-12-12 | Plan change: evidence steps 23 to 26 no longer have PRs. Everyone pushes to a shared `evidence` branch, and 27 is the single evidence PR. That makes 24 planned PRs instead of 28. Raymond approved GitHub #28 at 12:08 UTC on `6f08212`, before the `token_expired` line was added. |
 | 2026-12-12 | This file is now in the repository, for everyone to pull. Timila took over 17 from Raymond and opened GitHub #31. |
+| 2026-12-12 | GitHub #31 (17), #28 (15) and #29 (19) merged; `main` at `455c0f6`, the same code I tested before the merges: 212 run, 0 failures, 2 skipped with a test database. Live: close shutter by the operator API, no token in the next 70 s, X01, X05 and the command leave no rows. The documented reset (stop sensors, `s07 reset --yes`, restart environment and backend, start sensors) reopens the shutter, tokens flow again, and a second command closes it. Open: `token_expired` was not added in #28, so it moves to 16. |
+| 2026-12-12 | Issues #13 (C01) and #14 (C22) closed after the live test. #26 closed with #28. Only #15 (C05) is open: the dashboard still has to show X05 as `suppressed` (16). |
