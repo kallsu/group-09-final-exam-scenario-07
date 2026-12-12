@@ -126,6 +126,66 @@ checks reset by using fresh isolated stores/schemas, leaving other runs untouche
 A manual X02 publisher can load its payload from the fixture and use paho's
 `publish.single` with the matching scoped topic, QoS 1 and the local broker.
 
+## C24 / F-02: one-shot typed SQL write failure
+
+This branch extends the shared `s07` CLI (D-202). Existing S07 databases need
+the additive fault-control table **before running the new ingestion writer**.
+In PowerShell, from the repository root:
+
+```powershell
+Get-Content database/c24-write-faults.sql -Raw | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U telemetry -d telemetry
+```
+
+This preserves event data. New databases get the table from `database/init.sql`.
+Do not remove existing volumes to apply it. The separate correction to the
+customer-count `full` status constraint is in the new-database initializer only;
+W3's customer-count integration must handle an existing constraint separately.
+
+Use a synthetic run with publishing paused during reset. Reset clears that run's
+telemetry, raw rows, traces and fault controls. Other runs remain intact.
+
+```sh
+docker compose exec backend python -m s07 reset --yes
+docker compose exec backend python -m s07 fault status
+docker compose exec backend python -m s07 fault arm
+docker compose exec backend python -m s07 inject X24
+docker compose exec backend python -m s07 fault status
+```
+
+Initial status is `absent`; arm returns `armed`. After the write attempt it is
+`consumed`. Inspect the fixed ID: one raw row, zero typed rows, and a sanitized
+`database_write_failed` trace ending in `NotNullViolation`. The deliberately NULL
+status causes a real SQL INSERT error, while raw was already committed. The
+fixture's `write_fault` field cannot arm anything by itself.
+
+```sh
+docker compose exec backend python -m s07 fault restore
+docker compose exec backend python -m s07 inject X24 --recovery
+```
+
+Restore returns `restored` and performs no replay. The failed ID stays **missed**.
+Recovery publishes `s07-failure-02-fresh` at `2026-11-25T12:24:01Z`; it should have
+one raw and one typed row, numeric value 450, `low_stock=true`, status `low_stock`.
+Plain `inject X24` redelivers the failed ID and must not repair it. Rearming
+requires another scoped reset; `fault restore` can also cancel an armed fault.
+`--recovery` cannot be combined with the random `--fresh-event-id` option.
+
+Replace `<live-run>` with `s07 run-id` output when running these read-only queries:
+
+```sql
+SELECT event_id, payload FROM raw_events
+WHERE run_id = '<live-run>' AND event_id IN ('s07-failure-02','s07-failure-02-fresh');
+SELECT event_id, numeric_value, status, low_stock FROM telemetry_events
+WHERE run_id = '<live-run>' AND event_id IN ('s07-failure-02','s07-failure-02-fresh');
+SELECT event_id, stage, error_message FROM ingestion_trace_events
+WHERE run_id = '<live-run>' AND event_id IN ('s07-failure-02','s07-failure-02-fresh')
+ORDER BY occurred_at, trace_event_id;
+```
+
+Finish with `s07 reset --yes`; verify both IDs absent, and fault status `absent`.
+Record independent MQTT observation separately from SQL inspection. Local broker
+and PostgreSQL checks do not establish browser, actuator or external broker results.
+
 ## Start the stack
 
 Run from this repository root. Use Docker with Compose v2, Python 3.12 and Node 22 for the supplied checks. The [Compose file](compose.yaml) builds the [simulator](Dockerfile), [API](backend-api/Dockerfile), [ingestion](ingestion/Dockerfile) and [frontend](frontend-web/Dockerfile). It starts the Gateway, simulator, local broker, PostgreSQL and web/API services. Published MQTT, API and web endpoints bind to loopback by default. [Group settings](group.yml) record the defaults and the [workflow guide](GITHUB-ACTIONS.md) gives the test commands. Keep the settings and documented commands aligned when customising the interface.
