@@ -3,12 +3,17 @@
 # Only edit your assigned case; pull before pushing.
 cases:
 - id: F-01
-  student_id: '6704960017'
+  student_id: '6704860017'
   trigger: 'S07-X23: Publish the same event ID twice.'
-  observed: ''
-  diagnosis: ''
-  rerun_outcome: ''
-  evidence_refs: []
+  observed: 'Codex ran the live case for BMK on commit 9baac28; BMK delegated the task and did not personally operate the observer. Run s07-26af997834aa5098. First injection at 2026-12-12T19:43:39Z: independent MQTT observer saw two QoS 1 messages for s07-failure-01 at 19:43:44.639Z on the scoped SHOP-01 topic. PostgreSQL showed one raw row and one typed row (450 g, low_stock); trace showed one raw_inserted/database_inserted path and one raw_duplicate/duplicate. The dashboard Event lookup showed 450 g LOW_STOCK. After reset at 19:44:29Z, the event had no raw, typed or trace rows. The second injection at 19:44:37Z produced the same two MQTT messages at 19:44:41.774Z and 19:44:41.775Z, one raw row, one typed row and the same duplicate trace.'
+  diagnosis: 'X23 deliberately republishes the same event_id in the same run. The raw store accepts the first message; the worker recognizes the second as raw_duplicate and skips the duplicate write/effect. This leaves one 450 g low_stock row while the trace preserves that the duplicate arrived.'
+  rerun_outcome: 'After the run-scoped reset, the repeated X23 produced the same MQTT, raw, typed and trace outcome for the same run and event ID. The reset removed this run''s rows only. Codex executed the check under BMK''s direction; BMK did not personally operate the observer.'
+  evidence_refs:
+  - fixtures/scenario-cases.yml
+  - ingestion/worker.py
+  - ingestion/database.py
+  - tests/test_broker_pipeline.py
+  - README.md
 - id: F-02
   student_id: '6704864019'
   trigger: Reset synthetic run, s07 fault arm, then inject X24; one real typed INSERT NotNullViolation
