@@ -15,6 +15,8 @@ APPLICATION_OUT = f"{PUBLIC_TOPIC_ROOT}/out"
 # S07 uses a scoped public topic while the devices remain on the private broker.
 SHOP_DEVICE_ID = "SHOP-01"
 SHOP_PRIVATE_TELEMETRY_TOPIC = f"{TOPIC_ROOT}/{SHOP_DEVICE_ID}/telemetry"
+SHOP_PRIVATE_COMMAND_TOPIC = f"{TOPIC_ROOT}/{SHOP_DEVICE_ID}/command"
+SHOP_PRIVATE_STATE_TOPIC = f"{TOPIC_ROOT}/{SHOP_DEVICE_ID}/state"
 S07_PUBLIC_TOPIC_ROOT = "128-354/s07"
 S07_SENSOR_UNITS = MappingProxyType({
     "feature_token": "token",
@@ -36,3 +38,15 @@ def s07_telemetry_topic(run_id: str, device_id: str = SHOP_DEVICE_ID) -> str:
     if type(run_id) is not str or re.fullmatch(r"[A-Za-z0-9-]{1,64}", run_id) is None:
         raise ValueError("A safe S07 run ID is required")
     return f"{S07_PUBLIC_TOPIC_ROOT}/{run_id}/telemetry/{device_id}"
+
+
+def s07_command_topic(run_id: str, device_id: str = SHOP_DEVICE_ID) -> str:
+    if type(run_id) is not str or re.fullmatch(r"[A-Za-z0-9-]{1,64}", run_id) is None:
+        raise ValueError("A safe S07 run ID is required")
+    return f"{S07_PUBLIC_TOPIC_ROOT}/{run_id}/command/{device_id}"
+
+
+def s07_state_topic(run_id: str, device_id: str = SHOP_DEVICE_ID) -> str:
+    if type(run_id) is not str or re.fullmatch(r"[A-Za-z0-9-]{1,64}", run_id) is None:
+        raise ValueError("A safe S07 run ID is required")
+    return f"{S07_PUBLIC_TOPIC_ROOT}/{run_id}/state/{device_id}"

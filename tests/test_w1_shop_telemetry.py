@@ -43,6 +43,28 @@ class ShopEnvironmentTests(unittest.TestCase):
         self.assertEqual(shop.get_telemetry("shelf_weight"), {"value": 450, "unit": "g"})
         self.assertEqual(shop.get_telemetry("customer_count"), {"value": 9, "unit": "persons"})
 
+    def test_close_shutter_prevents_subsequent_token_collection(self):
+        shop = ShopEnvironment()
+        report = shop.apply_command("close shutter")
+        self.assertEqual(report["reported_state"], "closed")
+        suppressed = shop.get_telemetry("feature_token")
+        self.assertFalse(suppressed["collection_allowed"])
+        self.assertNotIn("value", suppressed)
+        with self.assertRaises(ValueError):
+            shop.apply_command("invalid")
+
+    def test_shop_actuators_apply_each_expected_simulated_effect(self):
+        shop = ShopEnvironment()
+        expected = {
+            "show P-01": ("product display", "showing P-01"),
+            "turn indicator on": ("shelf indicator", "on"),
+            "show full": ("entrance display", "full"),
+        }
+        for command, state in expected.items():
+            outcome = shop.apply_command(command)
+            self.assertEqual((outcome["actuator"], outcome["reported_state"]), state)
+        self.assertFalse(shop.admit_customer())
+
     def test_http_route_serves_s07_reading_without_changing_legacy_health_route(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(Environment(), ShopEnvironment()))
         worker = Thread(target=server.serve_forever, daemon=True)
@@ -85,6 +107,21 @@ class ShopSensorTests(unittest.TestCase):
         self.assertEqual(datetime.fromisoformat(message["timestamp"].replace("Z", "+00:00")).utcoffset().total_seconds(), 0)
         self.assertEqual(sensor.interval_seconds, 30)
         open_url.assert_called_once()
+
+    def test_closed_shutter_suppresses_token_before_mqtt_publish(self):
+        connection = SimpleNamespace(client=Mock(), connected=Event())
+        connection.connected.set()
+        with patch("devices.sensor.MqttConnection", return_value=connection):
+            sensor = ShopSensor("feature_token")
+        with patch("devices.shop_sensor.urlopen") as open_url:
+            response = Mock()
+            response.__enter__ = Mock(return_value=BytesIO(
+                b'{"unit":"token","collection_allowed":false}'
+            ))
+            response.__exit__ = Mock(return_value=False)
+            open_url.return_value = response
+            self.assertIsNone(sensor.publish_reading())
+        connection.client.publish.assert_not_called()
 
 
 class ShopGatewayTests(unittest.TestCase):

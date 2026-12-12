@@ -65,8 +65,32 @@ def make_handler(environment: Environment, shop_environment: ShopEnvironment | N
         def do_POST(self) -> None:
             """Accept the Application's room layout at POST /sites."""
 
+            if self.path == "/shop/command":
+                try:
+                    body = self._body()
+                    if type(body) is not dict or set(body) != {"command"}:
+                        raise ValueError("Expected command")
+                    outcome = shop.apply_command(body["command"])
+                except (ValueError, json.JSONDecodeError) as exc:
+                    self._json(400, {"error": str(exc)})
+                    return
+                self._json(200, outcome)
+                return
+            if self.path == "/shop/admission":
+                try:
+                    body = self._body()
+                    if type(body) is not dict or body:
+                        raise ValueError("Expected an empty object")
+                    admitted = shop.admit_customer()
+                except (ValueError, json.JSONDecodeError) as exc:
+                    self._json(400, {"error": str(exc)})
+                    return
+                self._json(200, {"admitted": admitted,
+                                 "customer_count": shop.get_telemetry("customer_count")["value"]})
+                return
+
             if self.path != "/sites":
-                self._json(404, {"error": "Use POST /sites"})
+                self._json(404, {"error": "Use POST /sites, /shop/command or /shop/admission"})
                 return
 
             try:

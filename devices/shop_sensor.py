@@ -47,6 +47,8 @@ class ShopSensor(Sensor):
 
     def get_message(self) -> dict:
         reading = self.get_data()
+        if self.sensor_field == "feature_token" and reading.get("collection_allowed") is False:
+            return {"collection_allowed": False}
         message = {
             "event_id": str(uuid4()),
             "device_id": self.device_id,
@@ -65,5 +67,7 @@ class ShopSensor(Sensor):
         if not self.connection.connected.is_set():
             return None
         message = self.get_message()
+        if self.sensor_field == "feature_token" and message.get("collection_allowed") is not True:
+            return None
         result = self.mqtt_client.publish(self.topic, json.dumps(message), qos=1)
         return message if result.rc == mqtt.MQTT_ERR_SUCCESS else None
