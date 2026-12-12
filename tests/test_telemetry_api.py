@@ -98,6 +98,11 @@ class TestTelemetryAPI(unittest.TestCase):
         self.assertEqual(filters["outcome"], "suppressed")
         self.assertEqual(filters["stage"], "token_suppressed")
 
+    def test_expired_token_trace_stage(self):
+        response = self.client.get("/api/v1/traces", params={"stage": "token_expired"})
+
+        self.assertEqual(response.status_code, 200)
+
     def test_raw_trace_stages(self):
         for stage in [
             "raw_inserted",

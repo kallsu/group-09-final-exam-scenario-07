@@ -65,3 +65,15 @@ test('dashboard includes responsive mobile styling', async () => {
   assert.match(css, /overflow-wrap:\s*anywhere/);
   assert.match(css, /\.shop-readings/);
 });
+
+test('product information is known for P-01 and only for catalogue codes', async () => {
+  const {productInfo} = await import('../frontend-web/scripts/products.js');
+  const product = productInfo('P-01');
+  assert.ok(product.name && product.description);
+  for (const code of ['P-99', '', null, 'constructor']) assert.equal(productInfo(code), null);
+});
+
+test('trace outcomes include suppressed', async () => {
+  const html = await readFile(new URL('../frontend-web/traces.html', import.meta.url), 'utf8');
+  assert.match(html, /<option>suppressed<\/option>/);
+});
