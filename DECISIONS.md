@@ -341,3 +341,12 @@ Number ranges, so parallel PRs never collide: W1 D-100–199, W2 D-200–299, W3
 - Justification: B prints tokens and has no observation time or event-ID filter, and needs a tool on every laptop. C adds a service that is only needed while collecting evidence. A reuses the backend image, its run ID and its broker address, so the same command works locally and on test.mosquitto.org.
 - Trade-off accepted: it runs inside the backend container, so it is independent as an MQTT client, not as a machine. It records only what arrives while it is connected. Hiding covers the two token shapes in our fixtures; a token placed in another field would still show.
 - Verified by: tests/test_s07_observe.py; live runs on the local broker and test.mosquitto.org are recorded in the PR.
+
+## D-505: The CI runtime probes follow SHOP-01 and fixture X20
+- Status: Proposed · Owner: W5/6 / Juji · Date: 2026-12-12 · Planned PR: 19
+- Context: after D-011 the runtime probes in tools/project.py still published a Lesson 11 temperature and registered device `t1`. The run ID is generated at first start (D-501), so the MQTT topic cannot be fixed in `group.yml`.
+- Options considered: A) probe with course fixture X20 from `fixtures/scenario-cases.yml`; B) add our own S07 probe fixture; C) inject with `s07 inject`.
+- Decision: A. The probe asks the running stack for its run ID, publishes X20 with `mosquitto_pub` from the broker container, then compares the raw row, the typed row and the dashboard API by event ID. A second probe takes one generated SHOP-01 shelf reading, requires the gateway log to name its event ID, and makes the same comparison. `mqtt.topic` in `group.yml` is a template with `{run_id}` and `{device_id}`.
+- Justification: the expected value, unit and status come from the course file, not from us, and C20 is proven on every merge. `fixtures/` is read-only, which rules out B. C would test our CLI together with the pipeline, so a CLI fault could hide a pipeline fault.
+- Trade-off accepted: the probes depend on the API contract in issue #24 (`event_id` filter, `sensor_field`, `status`, `low_stock`, `full`). A finished one-shot service such as `secrets-init` counts as healthy only if it exited with code 0 and is not listed in `group.yml`.
+- Verified by: tests/test_project_probes.py and `python tools/project.py runtime`; results are recorded in the PR.

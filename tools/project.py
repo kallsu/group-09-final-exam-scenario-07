@@ -12,8 +12,7 @@ import subprocess
 import sys
 import time
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
-from uuid import UUID, uuid4
+from urllib.request import urlopen
 import zipfile
 
 import yaml
@@ -22,6 +21,7 @@ from validate import GENERATED, load, require, validate, validate_group, validat
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE_TIMEOUT = 600
+PROBE_FIXTURE_ID = "S07-X20"
 SOURCE_SUFFIXES = {".css", ".conf", ".html", ".js", ".json", ".md", ".mjs", ".py",
                    ".sh", ".sql", ".toml", ".txt", ".yaml", ".yml"}
 SOURCE_NAMES = {"Dockerfile", ".dockerignore", ".gitignore", ".gitattributes"}
@@ -92,7 +92,10 @@ def check_services(compose, group, runtime):
     runtime["services"] = [dict(name=row["Service"], state=row.get("Health") or row["State"])
                            for row in rows]
     require(set(group["runtime"]["services"]) <= {row["Service"] for row in rows}, "Missing Compose services")
-    require(all(row["State"] == "running" and row.get("Health") in ("", None, "healthy")
+    # secrets-init is a one-shot service (D-501): finished without an error is its healthy state.
+    require(all((row["State"] == "running" and row.get("Health") in ("", None, "healthy"))
+                or (row["Service"] not in group["runtime"]["services"]
+                    and row["State"] == "exited" and row.get("ExitCode") == 0)
                 for row in rows), "Compose has unhealthy or stopped services")
 
 
@@ -105,56 +108,93 @@ def probe(runtime, target, fn):
     runtime["probes"].append(dict(target=target, observed=observed, status="pass"))
 
 
+def safe_id(value, what):
+    """IDs are placed in MQTT topics and SQL text, so only letters, digits and dashes pass."""
+    require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9-]{1,64}", value), f"Unsafe or missing {what}")
+    return value
+
+
+def sql(compose, group, query):
+    result = command(compose + ["exec", "-T", group["runtime"]["database_service"], "psql", "-v", "ON_ERROR_STOP=1",
+                                "-U", "telemetry", "-d", "telemetry", "-Atc", query])
+    insist(result)
+    return result["output"].strip()
+
+
+def stored_event(compose, group, event):
+    """The event's typed SQL row with its raw payload, or None. event_id is the key of both tables."""
+    row = sql(compose, group,
+              "SELECT row_to_json(x) FROM (SELECT t.event_id, t.run_id, t.device_id, t.sensor_field, "
+              "t.numeric_value AS value, t.unit, t.status, t.low_stock, t.\"full\", "
+              "r.payload->>'event_id' AS raw_event_id, r.payload->'value' AS raw_value "
+              "FROM telemetry_events t JOIN raw_events r USING (event_id) "
+              f"WHERE t.event_id = '{safe_id(event, 'event ID')}') x;")
+    return json.loads(row) if row else None
+
+
+def check_stored_and_shown(group, stored, run_id):
+    """Raw, typed SQL and the dashboard API must agree on one event."""
+    event = stored["event_id"]
+    require(stored["run_id"] == run_id and stored["raw_event_id"] == event and stored["raw_value"] == stored["value"],
+            f"Raw and typed rows differ for {event}")
+    route = group["urls"]["frontend"].rstrip("/") + "/api/v1/telemetry?" + urlencode(dict(event_id=event))
+    items = http(route, expect_json=True)["items"]
+    require(len(items) == 1, f"Dashboard API returned {len(items)} items for {event}")
+    for key in ("event_id", "device_id", "sensor_field", "value", "unit", "status", "low_stock", "full"):
+        require(key in items[0] and items[0][key] == stored[key], f"Dashboard API and SQL differ on {key} for {event}")
+
+
+def live_run_id(compose):
+    """The run ID is generated at first start (D-501), so ask the running stack for it."""
+    result = command(compose + ["exec", "-T", "backend", "python", "-m", "s07", "run-id"])
+    insist(result)
+    return safe_id(result["output"].strip(), "run ID")
+
+
 def mqtt_sql_probe(compose, group):
-    fixture = load(ROOT / group["runtime"]["probe_fixture"])
-    fixture["event_id"] = str(uuid4())
-    fixture["timestamp"] = int(time.time())
-    event = fixture["event_id"]
-    mqtt = group["mqtt"]
+    """C20: publish fixture X20 and follow its event ID to raw, typed SQL and the dashboard API."""
+    scenario = load(ROOT / group["runtime"]["probe_fixture"])
+    fixture = next(item for item in scenario["fixtures"] if item["id"] == PROBE_FIXTURE_ID)
+    run_id = live_run_id(compose)
+    payload = fixture["payload"] | dict(run_id=run_id)
+    event, device = safe_id(payload["event_id"], "event ID"), safe_id(payload["device_id"], "device ID")
     publish = compose + ["exec", "-T", group["runtime"]["broker_service"], "mosquitto_pub",
-                         "-h", "localhost", "-q", "1", "-t", mqtt["topic"], "-m", json.dumps(fixture)]
-    sql = (
-        "SELECT count(*) FROM telemetry_events WHERE event_id = "
-        f"'{event}' AND raw_event->>'event_id' = '{event}'"
-        " AND numeric_value = (raw_event->>'value')::numeric;"
-    )
-    query = compose + ["exec", "-T", group["runtime"]["database_service"],
-                       "psql", "-v", "ON_ERROR_STOP=1", "-U", "telemetry", "-d", "telemetry", "-Atc", sql]
+                         "-h", "localhost", "-q", "1", "-i", f"s07-{run_id}-probe",
+                         "-t", group["mqtt"]["topic"].format(run_id=run_id, device_id=device),
+                         "-m", json.dumps(payload)]
     for _ in range(12):
         insist(command(publish))
-        result = command(query)
-        insist(result)
-        if result["output"].strip() == "1":
+        if stored := stored_event(compose, group, event):
             break
         time.sleep(2)
     else:
         raise ValueError(f"Expected one persisted raw envelope and typed row for {event}")
-    route = group["urls"]["frontend"].rstrip("/") + "/api/v1/telemetry?"
-    items = http(route + urlencode(dict(device_id=fixture["device_id"])), expect_json=True)["items"]
-    require(any(item["event_id"] == event for item in items), "Dashboard API did not return the persisted event")
-    return f"MQTT QoS 1 event {event}: one raw and typed SQL row, returned by dashboard API"
+    expected = fixture["expected"]
+    require((stored["value"], stored["unit"], stored["status"])
+            == (expected["processed_value"], expected["processed_unit"], expected["rule_status"]),
+            f"Stored row for {event} differs from the fixture's expected result")
+    check_stored_and_shown(group, stored, run_id)
+    return (f"MQTT QoS 1 event {event}: one raw and typed SQL row, {stored['value']} {stored['unit']} "
+            f"{stored['status']}, returned by dashboard API")
 
 
 def gateway_probe(compose, group):
-    api = group["urls"]["api"].rstrip("/")
-    request = Request(api + "/api/v1/registrations", data=b'{"device_id":"t1"}',
-                      headers={"Content-Type": "application/json"}, method="POST")
-    with urlopen(request, timeout=5) as response:
-        require(response.status in (200, 201), "Baseline sensor registration failed")
-    route = group["urls"]["frontend"].rstrip("/") + "/api/v1/telemetry?device_id=t1"
+    """Follow one simulated SHOP-01 shelf reading from the gateway to SQL and the dashboard API."""
+    run_id = live_run_id(compose)
+    newest = ("SELECT t.event_id FROM telemetry_events t JOIN raw_events r USING (event_id) "
+              f"WHERE t.run_id = '{run_id}' AND t.device_id = 'SHOP-01' AND t.sensor_field = 'shelf_weight' "
+              "AND t.event_id NOT LIKE 's07-%' ORDER BY t.received_at DESC LIMIT 1;")
     for _ in range(20):
-        rows = http(route, expect_json=True)["items"]
-        if rows:
-            event = str(UUID(rows[-1]["event_id"]))
-            sql = f"SELECT count(*) FROM telemetry_events WHERE event_id = '{event}' AND raw_event->>'event_id' = '{event}';"
-            query = compose + ["exec", "-T", group["runtime"]["database_service"], "psql",
-                               "-v", "ON_ERROR_STOP=1", "-U", "telemetry", "-d", "telemetry", "-Atc", sql]
-            result = command(query)
-            insist(result)
-            require(result["output"].strip() == "1", "Gateway fixture is missing its raw envelope")
-            return f"Registered simulated t1: gateway, broker, SQL and dashboard API event {event}"
+        if event := sql(compose, group, newest):
+            break
         time.sleep(2)
-    raise ValueError("No telemetry from registered simulated t1")
+    else:
+        raise ValueError("No telemetry from simulated SHOP-01")
+    logs = command(compose + ["logs", "--no-color", group["runtime"]["gateway_service"]], output_limit=1_000_000)
+    insist(logs)
+    require(f"event_id={event} " in logs["output"], f"The gateway did not relay {event}")
+    check_stored_and_shown(group, stored_event(compose, group, event), run_id)
+    return f"Simulated SHOP-01: gateway, broker, raw, SQL and dashboard API event {event}"
 
 
 def checkout_sha():
