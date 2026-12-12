@@ -146,3 +146,37 @@ entries:
     fe1fac2. No personal C09 test by Earn is claimed. The exact 24-hour result
     comes from the controlled database test, while Juji’s live check used 23 hours
     as its retained comparison.
+- id: AI-F03-LIVE
+  date_utc: '2026-12-12T20:36:36.749Z'
+  task_ref: 'Evidence Step 25 / C25 / F-03 live X25 run'
+  tool: Codex desktop
+  purpose: Verify rejection and repeatability on a running isolated S07 stack.
+  prompt_excerpt: 'Summary: Run F-03 live and prepare the result for integrity review.'
+  response_excerpt: 'Summary: Codex started a disposable Compose stack,
+    ran the X25 fixture twice with a run-scoped reset between attempts,
+    and recorded independent MQTT, PostgreSQL and API observations.'
+  decision: adopted
+  reason: The agent-executed check supplies live evidence for the F-03 entry.
+    Earn’s personal integrity review of the completed record is pending.
+  output_used: Live F-03 and rerun observations recorded in evidence/debugging.yml.
+    This verification did not change the validator.
+  verification_method: >-
+    At bf0a446087d91c8de0e324b94cd3608f46b87347, use a fresh Compose stack. Reset run s07-526b407900e8d5a9,
+    start the independent observer and inject X25. Check the trace by event ID
+    in PostgreSQL and via the frontend proxy. Check raw and typed counts,
+    reset that run and repeat.
+  verification_result: >-
+    The observer recorded s07-failure-03 at 2026-12-12T20:36:36.749Z and 2026-12-12T20:36:39.013Z.
+    Both attempts produced mqtt_received then message_rejected with
+    "shelf_weight requires a finite number", raw=0 and typed=0. The reset
+    cleared both trace rows before the rerun. The API returned HTTP 200
+    with one rejection for each attempt.
+  evidence_refs:
+  - evidence/debugging.yml
+  - README.md
+  - tools/s07/cli.py
+  - tools/s07/observe.py
+  - fixtures/scenario-cases.yml
+  limitations: Local live MQTT and PostgreSQL were exercised by Codex.
+    Earn did not run this check personally. No visual dashboard or public
+    broker was used. date_utc is the first independent MQTT observation.

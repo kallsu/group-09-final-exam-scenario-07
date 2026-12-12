@@ -44,33 +44,39 @@ cases:
 - id: F-03
   student_id: '6704860014'
   trigger: >-
-    S07-X25 supplies an invalid shelf_weight string for source event
-    s07-failure-03. The automated test delivered the fixture to the subscriber
-    with an isolated PostgreSQL database. Live procedure pending: publish the
-    same fixture over MQTT on a scoped run using the README runbook.
+    Codex started a fresh disposable local Compose stack at commit bf0a446087d91c8de0e324b94cd3608f46b87347.
+    It ran s07 reset --yes for run s07-526b407900e8d5a9, checked that X25 had
+    zero raw, typed and trace rows, then injected X25 with the CLI. X25 sent
+    shelf_weight as the string "bad" for source event s07-failure-03.
   observed: >-
-    Earn reviewed Codex’s automated findings. The trace showed message_rejected
-    with the reason "shelf_weight requires a finite number". The queue was empty
-    and there were zero rows for s07-failure-03 in both raw_events and
-    telemetry_events. There is no attributable live run ID or live observation
-    in Earn’s record.
+    Codex ran the live check. At 2026-12-12T20:36:36.749Z an independent MQTT
+    client observed s07-failure-03 at QoS 1 on the scoped SHOP-01 telemetry
+    topic. PostgreSQL returned raw=0 and typed=0 for that event in the run.
+    The only trace stages were mqtt_received and message_rejected, with
+    reason "shelf_weight requires a finite number". The filtered trace API
+    via the frontend proxy returned HTTP 200 and one matching rejection.
   diagnosis: >-
-    The subscriber validates the shelf_weight value before queueing a reading.
-    The empty queue and absence of rows show X25 stopped during validation,
-    before the worker could write telemetry. Timila implemented the shared
-    validation and rejection reason under D-200.
+    Timila’s shared D-200 validator rejected the string during subscriber
+    validation, before queueing or telemetry writes. The live trace stopped
+    at message_rejected with no queue or worker stages. The earlier isolated
+    PostgreSQL test, whose results Earn reviewed, also checked the empty
+    queue directly.
   rerun_outcome: >-
-    The automated test delivered the same event ID twice and observed two
-    reason-bearing rejections with neither data row. A live rerun after a
-    run-scoped reset or with a fresh ID is pending. Its expected outcome is the
-    same rejection trace and zero raw and typed rows for the injected ID.
+    Codex ran s07 reset --yes again. It deleted both trace rows for X25,
+    and the raw, typed and trace counts for the event were 0/0/0 before
+    reinjection. At 2026-12-12T20:36:39.013Z the independent MQTT client observed the
+    same event ID in the same run. PostgreSQL again returned raw=0 and
+    typed=0, the same two trace stages and rejection reason, and the filtered
+    API returned HTTP 200. Both attempts used the disposable local broker.
+    No manual browser or public-broker check is claimed.
   evidence_refs:
   - fixtures/scenario-cases.yml
   - DECISIONS.md
   - ingestion/event_transformer.py
   - ingestion/subscriber.py
+  - tools/s07/cli.py
+  - tools/s07/observe.py
   - tests/test_ingestion_database.py
-  - evidence/ai-use/6704864019.yml
   - README.md
 - id: F-04
   student_id: '6804860002'
