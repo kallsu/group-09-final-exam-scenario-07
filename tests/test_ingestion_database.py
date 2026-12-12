@@ -3,8 +3,9 @@ import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from queue import Queue
 import sys
 from types import SimpleNamespace
 import unittest
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT / "ingestion"))
 from database import Database
 from event_transformer import EventTransformer
 from message_trace import MessageTrace
+from subscriber import Subscriber
 from worker import Worker
 
 
@@ -265,10 +267,6 @@ class PostgresProductTests(unittest.TestCase):
         self.assertEqual(self.counts(), (1, 1))
 
     def test_x01_x05_suppression_is_durable_token_free_and_scoped_resettable(self):
-        from queue import Queue
-        from subscriber import Subscriber
-        sys.path.insert(0, str(ROOT / "tools"))
-        from s07 import cli
         scenario = cli.load_scenario()
         queue = Queue()
         with patch.dict(os.environ, {"PUBLIC_MQTT_RUN_ID": self.event.run_id}):
@@ -297,6 +295,71 @@ class PostgresProductTests(unittest.TestCase):
         deleted = cli.reset(self.event.run_id, connect)
         self.assertEqual(deleted["ingestion_trace_events"], 6)
         self.assertEqual(self.counts(), (1, 1))
+
+    def test_x09_erases_only_expired_tokens_and_keeps_token_values_out_of_telemetry(self):
+        x09, = cli.resolve_fixtures("X09", cli.load_scenario())
+        payload = x09["payload"]
+        with self.pool.connection() as conn:
+            now = conn.execute("SELECT statement_timestamp()").fetchone()[0]
+        # Deliver while both tokens are active. Move the sweep clock forward to
+        # give the two observations exact ages of 25 and 24 hours.
+        sweep_time = now + timedelta(hours=23)
+        older = cli.to_envelope(payload, now=sweep_time)
+        boundary = cli.to_envelope({**payload, "event_id": "s07-c09-boundary", "token_age_h": 24}, now=sweep_time)
+        control = {**boundary, "event_id": "s07-c09-control", "run_id": "another-run"}
+        expired = cli.to_envelope({**payload, "event_id": "s07-c09-already-expired"}, now=now)
+        future = {**boundary, "event_id": "s07-c09-future", "timestamp": (now + timedelta(hours=1)).isoformat()}
+        queue, transformer = Queue(), EventTransformer()
+        with patch.dict(os.environ, {"PUBLIC_MQTT_RUN_ID": payload["run_id"]}):
+            subscriber = Subscriber("host", 1883, queue, self.store, transformer, 1, 1)
+        worker = Worker(queue, self.store, transformer)
+        topic = f"128-354/s07/{payload['run_id']}/telemetry/{payload['device_id']}"
+        with self.assertLogs("ingestion", level="INFO") as logs:
+            deliveries = ((older, "database_inserted"), (boundary, "database_inserted"),
+                          ({**boundary, "timestamp": now.isoformat(), "value": "synthetic-later"}, "database_duplicate"),
+                          (expired, "token_expired"), (future, "message_rejected"))
+            for raw, expected_stage in deliveries:
+                with self.subTest(event_id=raw["event_id"], expected_stage=expected_stage):
+                    subscriber.on_message(None, None, SimpleNamespace(topic=topic, payload=json.dumps(raw).encode()))
+                    prepared, trace = queue.get_nowait()
+                    worker.process(prepared, trace)
+                    self.assertEqual(trace.stages[-1]["stage"], expected_stage)
+        self.assertEqual(self.store.insert_feature_token(transformer.prepare(control)), "inserted")
+        with self.pool.connection() as conn:
+            self.assertEqual(conn.execute("SELECT event_id FROM feature_tokens ORDER BY event_id").fetchall(),
+                             [(boundary["event_id"],), (control["event_id"],), (older["event_id"],)])
+        self.assertEqual(self.store.erase_expired_feature_tokens(as_of=sweep_time), 1)
+        self.assertEqual(self.store.erase_expired_feature_tokens(as_of=sweep_time), 0)
+        self.assertEqual(self.counts(), (0, 0))
+        with self.pool.connection() as conn:
+            rows = conn.execute("SELECT event_id,token_value,observed_at FROM feature_tokens ORDER BY event_id").fetchall()
+            expected_observation = sweep_time - timedelta(hours=24)
+            self.assertEqual(rows, [(raw["event_id"], payload["feature_token"], expected_observation)
+                                    for raw in (boundary, control)])
+            traces = conn.execute("SELECT row_to_json(t)::text FROM ingestion_trace_events t").fetchall()
+        self.assertNotIn(payload["feature_token"], str(traces))
+        self.assertNotIn(payload["feature_token"], "\n".join(logs.output))
+        self.assertNotIn("synthetic-later", "\n".join(logs.output))
+        deleted = cli.reset(payload["run_id"], lambda: psycopg.connect(self.url, options=f"-c search_path={self.schema}"))
+        self.assertEqual(deleted["feature_tokens"], 1)
+        with self.pool.connection() as conn:
+            self.assertEqual(conn.execute("SELECT event_id FROM feature_tokens").fetchall(), [(control["event_id"],)])
+
+    def test_token_retention_upgrade_is_repeatable_and_preserves_existing_telemetry(self):
+        self.store.insert_raw(self.event)
+        self.store.insert_typed(self.event)
+        with psycopg.connect(self.url, autocommit=True, options=f"-c search_path={self.schema}") as conn:
+            conn.execute("DROP TABLE feature_tokens")
+            conn.execute((ROOT / "database/c05-token-suppression.sql").read_text())
+            for _ in range(2):
+                conn.execute((ROOT / "database/c09-token-retention.sql").read_text())
+            self.assertEqual(conn.execute("SELECT count(*) FROM feature_tokens").fetchone(), (0,))
+        trace = MessageTrace(self.event.event_id, None, self.event.device_id, self.event.run_id)
+        trace.record(self.store, "token_expired", "suppressed")
+        self.assertEqual(self.counts(), (1, 1))
+        with self.pool.connection() as conn:
+            self.assertEqual(conn.execute("SELECT stage,outcome FROM ingestion_trace_events").fetchall(),
+                             [("token_expired", "suppressed")])
 
     def test_suppression_trace_upgrade_preserves_existing_data_and_is_repeatable(self):
         self.store.insert_raw(self.event)
