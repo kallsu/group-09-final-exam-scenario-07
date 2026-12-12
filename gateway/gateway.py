@@ -134,7 +134,8 @@ class Gateway:
         if metric in SENSOR_METRICS:
             # Forward only readings that match a configured sensor and metric.
             if not self._valid_sensor_message(device_id, metric, payload):
-                logger.warning("Invalid sensor data on %s: %r", message.topic, payload)
+                # Never log the payload: it may carry a feature token.
+                logger.warning("Invalid sensor data on %s", message.topic)
                 return
 
             event = {

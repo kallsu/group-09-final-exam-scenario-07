@@ -148,6 +148,14 @@ class ShopGatewayTests(unittest.TestCase):
             "unit": "g",
         }
 
+    def test_invalid_sensor_payload_never_logs_feature_token(self):
+        self.registration.admits.return_value = True
+        bad = {"event_id": "s07-rule-05", "feature_token": "synthetic-token-A", "value": "bad"}
+        with self.assertLogs("gateway.gateway", level="WARNING") as logs:
+            self.gateway._on_private_message(self.private, mqtt_message("my-house/gw/temp-1/temperature", bad))
+        self.assertNotIn("synthetic-token-A", "\n".join(logs.output))
+        self.public.publish.assert_not_called()
+
     def test_subscribes_to_shop_route_and_relays_same_event_id(self):
         self.gateway._on_private_connect(self.private)
         topics = {call.args[0] for call in self.private.subscribe.call_args_list}
