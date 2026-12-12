@@ -52,17 +52,21 @@ class Subscriber:
         trace = MessageTrace(event_id, trace_id, device_id, run_id)
         trace.record(self.store, "mqtt_received", "succeeded")
         try:
-            self.transformer.validate(raw)
+            self.transformer.validate_envelope(raw)
             if run_id != self.run_id or message.topic != f"{self.namespace}/{device_id}":
                 raise ValueError("Telemetry topic and payload scope must match")
+            prepared = self.transformer.prepare(raw)
         except (ValueError, TypeError) as exc:
             trace.record(self.store, "message_rejected", "rejected", error=exc)
             return
         trace.record(self.store, "message_validated", "succeeded")
+        if prepared is None:
+            trace.record(self.store, "token_suppressed", "suppressed")
+            return
         try:
             with trace.lock:
                 trace.mark_enqueued()
-                self.queue.put_nowait((raw, trace))
+                self.queue.put_nowait((prepared, trace))
                 trace.record(self.store, "queue_enqueued", "succeeded")
         except Full:
             trace.record(self.store, "queue_enqueue_failed", "failed",
