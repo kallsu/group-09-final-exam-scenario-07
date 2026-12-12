@@ -86,8 +86,11 @@ Then compare the same event ID in each place:
 | Raw | section 4, query 1 | one row with the same payload |
 | SQL | section 4, query 2 | one row: 450, `g`, `low_stock` |
 | API | http://127.0.0.1:18080/api/v1/telemetry?event_id=s07-trace-01 | one item with the same value, unit, status and time |
+| Dashboard | http://127.0.0.1:18080/, **Event lookup**, search for `s07-trace-01` | the same ID, 450 g and `LOW_STOCK`; the time is shown in your time zone |
 
-<!-- PR 16: add the dashboard row (page, 390 px view). -->
+To see the phone view, open the browser's developer tools (F12), switch on the device toolbar (Ctrl+Shift+M) and set the width to 390. The page must not scroll sideways.
+
+The **Latest readings** cards show SHOP-01's own newest readings and refresh every 5 seconds. A fixture has an older date, so find it with **Event lookup**.
 
 The observer never shows token values, so its output can be saved as evidence. `--count 1` stops it after the first match, and `--event-id` with a command ID also keeps the state reports that quote it. Run one observer at a time.
 
@@ -101,7 +104,7 @@ docker compose exec -T postgres psql -U telemetry -d telemetry -c "SELECT event_
 docker compose exec -T postgres psql -U telemetry -d telemetry -c "SELECT stage, outcome, error_message FROM ingestion_trace_events WHERE event_id = 's07-trace-01' ORDER BY occurred_at, trace_event_id"
 ```
 
-1. **Raw:** the accepted message as it arrived.
+1. **Raw:** the accepted message. Fields that are not part of the reading, such as the failure instructions in X24, are left out.
 2. **SQL:** the typed value after the rules.
 3. **Trace:** every step, including why a message was rejected or suppressed.
 
@@ -136,7 +139,9 @@ docker compose exec backend python -m s07 inject X07 --value 500
 
 C20 is in section 3, C22 in section 6, and C23 to C26 in section 8.
 
-<!-- PR 16 and 20: add what the dashboard shows for each case. -->
+On the dashboard, **Event lookup** finds every event that has a SQL row, with the same value and status. For P-01 it also shows the product's name and description (C06). Events without a row (C01, C05, C09, C21) are on the **Traces** page: enter the event ID, or choose `suppressed` under Outcome.
+
+<!-- PR 20: add the actuator controls and the reported states. -->
 
 ### Show a token being erased (C09)
 
