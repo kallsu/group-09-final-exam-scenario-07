@@ -1,13 +1,14 @@
 import math
 import re
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from telemetry_event import TelemetryEvent
 
 
 SAFE_ID = re.compile(r"[A-Za-z0-9-]{1,64}", re.ASCII)
 # Preserve fixture context, but never persist arbitrary extra fields/tokens.
-PRODUCT_FIELDS = frozenset({"event_id", "run_id", "device_id", "timestamp",
+TELEMETRY_FIELDS = frozenset({"event_id", "run_id", "device_id", "timestamp",
                             "sensor_type", "sensor_field", "value", "unit",
                             "command", "collection_allowed", "role"})
 
@@ -17,7 +18,7 @@ def safe_id(value):
 
 
 class EventTransformer:
-    """Validate product/numeric input; numeric processing awaits W3 integration."""
+    """Validate telemetry and prepare readings for raw persistence."""
 
     def timestamp(self, value):
         try:
@@ -57,12 +58,19 @@ class EventTransformer:
 
     def transform(self, raw):
         self.validate(raw)
-        if raw["sensor_field"] != "product_code":
-            # Never silently store a validated numeric input as a product string.
+        field = raw["sensor_field"]
+        if field == "customer_count":
             raise ValueError("Numeric processing awaits W3 rule integration")
-        sanitized = {key: value for key, value in raw.items() if key in PRODUCT_FIELDS}
+        numeric_value = None
+        string_value = None
+        if field == "shelf_weight":
+            value = raw["value"]
+            numeric_value = Decimal(value) if type(value) is int else Decimal(str(value))
+        else:
+            string_value = raw["value"]
+        sanitized = {key: value for key, value in raw.items() if key in TELEMETRY_FIELDS}
         return TelemetryEvent(event_id=raw["event_id"], run_id=raw["run_id"],
-                              device_id=raw["device_id"], sensor_field="product_code",
+                              device_id=raw["device_id"], sensor_field=field,
                               observed_at=self.timestamp(raw["timestamp"]),
-                              numeric_value=None, string_value=raw["value"],
+                              numeric_value=numeric_value, string_value=string_value,
                               unit=raw["unit"], status="accepted", raw_event=sanitized)

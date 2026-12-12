@@ -2,6 +2,8 @@ import logging
 from threading import current_thread
 from time import monotonic
 
+from rules import apply_rules
+
 
 class Worker:
     """Transform queued telemetry and record its committed database outcome."""
@@ -34,9 +36,10 @@ class Worker:
         trace.record(self.store, "database_write_started", "started", worker_name=name)
         started = monotonic()
         try:
+            event = apply_rules(event)
             inserted = self.store.insert_typed(event)
         except Exception as exc:
-            # Avoid persisting database exception text, which may contain credentials.
+            # Avoid persisting rule or database exception details.
             error = RuntimeError(f"Database write failed ({type(exc).__name__})")
             trace.record(self.store, "database_write_failed", "failed", worker_name=name,
                          duration_ms=max(0, int((monotonic() - started) * 1000)), error=error)

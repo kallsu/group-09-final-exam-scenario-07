@@ -1,0 +1,33 @@
+student_id: '6704860014'
+entries:
+- id: AI-C03-C07
+  date_utc: '2026-12-11T20:19:07Z'
+  task_ref: 'T12 / C03 / C07 / w3/c03-low-stock'
+  tool: Codex desktop
+  purpose: Implement and independently check the D-012 low-stock boundary.
+  prompt_excerpt: 'Compute and fill low_stock and status for shelf_weight. Test
+    X03, X07 and X20 at 450 g and the adjacent 500 g boundary. Keep the
+    invalid-data tests and run against isolated PostgreSQL.'
+  response_excerpt: 'Persist the decimal shelf weight, low-stock flag and status
+    through the existing ingestion writer. Use X07 rule data to build a standard
+    telemetry event and a separate boundary event.'
+  decision: adapted
+  reason: The owner approved the transformer and database tests first, then
+    approved updating the broker test and using isolated test dependencies.
+  output_used: Shelf-weight rule, broker and PostgreSQL coverage, and draft D-300.
+  verification_method: 'On Python 3.12 with PostgreSQL 18, run python -m unittest
+    discover -s tests -p test_broker_pipeline.py -v and python -m unittest discover
+    -s tests -p test_ingestion_database.py -v with C02_TEST_DATABASE_URL set to
+    the isolated database. Inspect the SQL round-trip assertions and run git diff --check.'
+  verification_result: '19 broker tests and 12 database tests passed. PostgreSQL
+    returned low_stock=true and status=low_stock for all three 450 g cases, and
+    low_stock=false and status=normal at 500 g. X21 and X25 still produced
+    reason-bearing rejection traces with no raw or typed rows.'
+  evidence_refs:
+  - DECISIONS.md
+  - fixtures/scenario-cases.yml
+  - ingestion/event_transformer.py
+  - tests/test_broker_pipeline.py
+  - tests/test_ingestion_database.py
+  limitations: Dashboard display, authorised indicator control and live MQTT
+    delivery were outside these ingestion and SQL checks.
