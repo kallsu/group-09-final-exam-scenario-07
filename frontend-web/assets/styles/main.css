@@ -131,3 +131,104 @@
         width: 100%;
     }
 }
+
+/* Scenario S07 - Operator actuator controls */
+
+.operator-auth {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+    background: #ffffff;
+    border: 1px solid #e1e1e6;
+    border-radius: 12px;
+}
+
+.operator-auth input {
+    flex: 1;
+    min-width: 0;
+}
+
+.operator-auth p {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.85rem;
+    color: #666;
+}
+
+.shop-actuators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.shop-actuators article {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+}
+
+.shop-actuators h3 {
+    font-size: 1.15rem;
+    margin-bottom: 16px;
+}
+
+.shop-actuators p {
+    font-size: 0.9rem;
+    margin-bottom: 8px;
+}
+
+.shop-actuators [data-field="observed"] {
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.shop-actuators [data-field="command"] {
+    font-weight: 600;
+}
+
+.shop-actuators [data-field="message"] {
+    margin-top: 12px;
+    margin-bottom: 0;
+    color: #555461;
+}
+
+.shop-actuators p:empty {
+    display: none;
+}
+
+.shop-actuators button {
+    width: 100%;
+    min-height: 44px;
+    margin-top: auto;
+}
+
+.actuator-fresh {
+    color: #286b49;
+}
+
+.actuator-uncertain {
+    color: #665c3b;
+}
+
+#actuator-error {
+    color: #ad2021;
+}
+
+@media (max-width: 500px) {
+    .shop-actuators {
+        grid-template-columns: 1fr;
+    }
+
+    .operator-auth {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .operator-auth input,
+    .operator-auth button {
+        width: 100%;
+    }
+}
