@@ -71,7 +71,7 @@
     "frontend_tests": [
       "node",
       "--test",
-      "tests/test_personal_access_frontend.mjs"
+      "tests/test_frontend_smoke.mjs"
     ],
     "compose": [
       "docker",

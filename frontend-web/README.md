@@ -10,17 +10,10 @@ In **Manual actuator control**, use the ON/OFF controls after Gateway activation
 
 The dashboard shows stored telemetry and the Traces view supports filtering and stage inspection. Existing telemetry and registration persistence, as well as actuator/Environment restart behavior, are described in the parent [starter README](../README.md).
 
-## Personal and sensitive access exercise
+## Planned PR 08 removal
 
-Open **Personal and sensitive access exercise**. The displayed labels and controls are:
+The personal-record controls, actor selector, bundled demo credentials and personal-access script have been removed. Telemetry, registration, actuator controls and traces remain available for their owners to adapt to SHOP-01.
 
-- **Demo actor** selector: A1: P1 / H1, sensitive grant; A2: P1 / H1, no sensitive grant; A3: P2 / H2, sensitive grant.
-- **Requested person UUID** field: P1 is `11000000-0000-4000-8000-000000000001`; P2 is `11000000-0000-4000-8000-000000000002`.
-- **List my personal records**, **Read requested personal record**, and **Read requested sensitive note** buttons.
-- **Ordinary personal result** and **Separate sensitive result** panels.
+The frontend embeds no operator credential. Planned PRs 16 and 20 provide the phone dashboard and operator controls; planned PR 17 provides backend authorization. The remaining Lesson 11 controls are not evidence of completed S07 command authorization.
 
-Try A1 with P1: list and ordinary read succeed, and the separate sensitive read succeeds. Select A2 and keep P1: ordinary access still succeeds, while sensitive access is denied. Select A1 and replace P1 with P2: the record is unavailable. A3 with P2 can read that person's ordinary and sensitive records. A nonexistent UUID has the same unavailable result as an out-of-scope ID. Switching actors clears prior personal/sensitive results; wait for the visible loading or error state to settle.
-
-All fixtures are invented, including Peter Parker and Bruce Wayne and the example accommodation notes. The selector sends fixed public demo credentials; anyone can impersonate these fictional actors. This demonstrates backend scope and grants, not production authentication. Direct API requests enforce the same policy. Ordinary DTOs omit sensitive fields, and a successful protected response is withheld unless its metadata audit commits. Audit failure is shown as an unavailable service. Protected responses are not cached. Full API routes, errors and audit details are in the parent README and `../backend-api/README.md`.
-
-Synthetic telemetry, traces, registration and control remain public in this local demo and are not joined to personal data or access audits. Ingestion database write failures are traced without retry or replay.
+Run `node --test tests/test_frontend_smoke.mjs` from the repository root to verify that the remaining pages reference packaged assets and valid local navigation targets.
