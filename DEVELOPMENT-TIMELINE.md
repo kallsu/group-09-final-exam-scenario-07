@@ -2,7 +2,7 @@
 
 **Project:** Group 09 · Scenario S07 "AWS Shop"
 **Team:** Juji (W5/6, integrator), Timila (W2, co-integrator), BMK (W1), Earn (W3), Raymond (W4)
-**Last updated:** 2026-12-12. 20 of 24 planned PRs are merged. Steps 23 to 26 are pushes to the shared `evidence` branch, not PRs.
+**Last updated:** 2026-12-12. 21 of 24 planned PRs are merged. Steps 23 to 26 are pushes to the shared `evidence` branch, not PRs.
 
 > **Shared copy.** This file is in the repository. Delete any older copy you have, then run `git pull`. Only Juji edits it, so it never conflicts; tell Juji what to change.
 >
@@ -48,9 +48,9 @@ PRs in the same wave can be developed in parallel. Merge them one at a time in t
 | 4 | 17 | Timila (took over from Raymond) | Juji | Operator-only command API on the S07 command topic; matches state reports to commands (D-014, D-017, D-205) | 04, 08 | 401 without a token, 403 without the operator scope, 202 with it; command seen on the S07 topic | ✅ GitHub #31 |
 | 4 | 18 | Juji | BMK | `s07 observe`: independent MQTT observer; run on `test.mosquitto.org` | 07 | Observer records topic, time, event ID and payload of a SHOP-01 reading over the public broker | ✅ GitHub #27; public-broker check still open |
 | 4 | 19 | Juji | BMK | Move the CI runtime probes, `group.yml` and stack tests from Lesson 11 to SHOP-01 | 07, 11 | `python tools/project.py runtime` passes locally | ✅ GitHub #29 |
-| 5 | 20 | Raymond | Juji | Dashboard controls and reported state for all four actuators (C01, C02, C03, C04, C22) | 13, 16, 17 | Operator sends each command from the phone view and sees the matching reported state; refused without a token | 🔵 can start now |
-| 5 | 21 | Raymond | Juji | C26 / F-04: safe response when SQL cannot be read | 11, 16 | API returns 503 with no internal details, dashboard shows a safe message, and the same event is readable after restart | 🔵 can start now |
-| 5 | 22 | Juji | Timila | README: clean start, inspection, commands, reset and F-01 to F-04 runbook; full C20 trace | 12, 14, 15, 18, 19, 20, 21 | Two clean starts in a row work from the README alone; C20 and F-01 to F-04 reproduced by someone other than the author | 🟡 draft GitHub #32; dashboard parts wait for 20, 21 |
+| 5 | 20 | Raymond | Juji | Dashboard controls and reported state for all four actuators (C01, C02, C03, C04, C22) | 13, 16, 17 | Operator sends each command from the phone view and sees the matching reported state; refused without a token | ✅ GitHub #35 |
+| 5 | 21 | Raymond | Juji | C26 / F-04: safe response when SQL cannot be read | 11, 16 | API returns 503 with no internal details, dashboard shows a safe message, and the same event is readable after restart | 🔵 can start now; also add the no-cache line to `frontend-web/nginx.conf` |
+| 5 | 22 | Juji | Timila | README: clean start, inspection, commands, reset and F-01 to F-04 runbook; full C20 trace | 12, 14, 15, 18, 19, 20, 21 | Two clean starts in a row work from the README alone; C20 and F-01 to F-04 reproduced by someone other than the author | 🟡 draft GitHub #32; controls still to be added; outage message waits for 21 |
 | 6 | 23 (push) | BMK | In 27 | Evidence: own AI-use and reflection files; F-01 in `debugging.yml`; US-02 and US-05 drafts | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
 | 6 | 24 (push) | Timila | In 27 | Evidence: own AI-use and reflection files; F-02; US-06 draft | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
 | 6 | 25 (push) | Earn | In 27 | Evidence: own AI-use and reflection files; F-03 (X25 live run); US-03 draft and C09 part of US-02 | 22 | Pushed to `evidence` from their own account; entries quote observed results and real event IDs | ⬜ |
@@ -126,8 +126,8 @@ flowchart TD
 
     classDef merged fill:#d1fae5,stroke:#059669,color:#064e3b
     classDef ready fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    class P,R1,T2,T3,J4,E5,J6,T14,E10,J12,T8,T9,B7,B13,J18,R11,E15,R17,J19,R16 merged
-    class R20,R21,J22 ready
+    class P,R1,T2,T3,J4,E5,J6,T14,E10,J12,T8,T9,B7,B13,J18,R11,E15,R17,J19,R16,R20 merged
+    class R21,J22 ready
 ```
 
 Green is merged, blue has every required PR merged. Steps 23 to 26 are pushes, not PRs.
@@ -139,7 +139,7 @@ Green is merged, blue has every required PR merged. Steps 23 to 26 are pushes, n
 | BMK | 07, 13 | 23 (push) | `evidence` |
 | Timila | 02, 03, 08, 09, 14, 17 | 24 (push) | `evidence` |
 | Earn | 05, 10, 15 | 25 (push) | `evidence` |
-| Raymond | 11, 16 | 20, 21, 26 (push) | `w4/dashboard-controls`, `w4/c26-read-outage`, `evidence` |
+| Raymond | 11, 16, 20 | 21, 26 (push) | `w4/c26-read-outage`, `evidence` |
 | Juji | 01, 04, 06, 12, 18, 19 | 22, 27 | `w5/readme-runbook`, `evidence` |
 
 The number of PRs does not measure contribution: some PRs are much larger than others. Everyone also reviews PRs, completes the Canvas peer reviews, and reads every PR and `DECISIONS.md` before the viva.
@@ -373,3 +373,4 @@ I am <name>, owner of <W#> in the plan above. My task now: planned PR or step <n
 | 2026-12-12 | GitHub #33 (16) merged at 13:25 UTC by accident, before the review was posted; `main` at `610d13e`. X20, X06 and X08 match SQL at 390 px. Opened GitHub #34, reviewer Raymond, for what was missing: P-01 product information, the `token_expired` and `suppressed` trace filters, and automatic refresh. With it: 213 run, 0 failures, 25 skipped, and checked live. The old actuator table shows wrong states until 20. |
 | 2026-12-12 | Timila repeated C20 and F-01 to F-04 twice each from the README in GitHub #32, and all results matched. The literal clean build is still unconfirmed by someone other than Juji, because Docker Hub could not be reached from Timila's PC. For 21: with the database down, the API takes 3 to 8 seconds to answer 503. |
 | 2026-12-12 | GitHub #34 approved by Raymond and merged at 13:53 UTC; `main` at `83bf4dd`. 16 is complete. The README (22) with `main` and the dashboard steps of 16 added, pushed to GitHub #32 as `5985558`: 217 run, 0 failures, 25 skipped, and its own commands passed again from a clean start. |
+| 2026-12-12 | GitHub #35 (20) approved by Juji and merged at 14:21 UTC; `main` at `5e8dee6`, the same code as tested: 213 run, 0 failures, 25 skipped. Live at 390 px: all four commands give a matching reported state, 401 and 403 are refused, no answer gives `timed_out`, no token in logs, MQTT or browser storage, and the documented reset works. Press Ctrl+F5 once after pulling: browsers can keep the old script, and then no button works. 21 should fix that. |
