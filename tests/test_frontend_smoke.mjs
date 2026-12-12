@@ -21,3 +21,47 @@ test('personal-record controls, script and preset credentials are removed', asyn
   const group = JSON.parse(await readFile(new URL('../group.yml', import.meta.url), 'utf8'));
   assert.deepEqual(group.commands.frontend_tests, ['node', '--test', 'tests/test_frontend_smoke.mjs']);
 });
+
+
+test('SHOP-01 dashboard contains required telemetry cards', async () => {
+  const html = await readFile(
+    new URL('../frontend-web/index.html', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(html, /SHOP-01 Dashboard/);
+
+  for (const field of [
+    'shelf_weight',
+    'customer_count',
+    'product_code'
+  ]) {
+    assert.ok(html.includes(`id="${field}"`));
+  }
+});
+
+test('dashboard provides event ID lookup', async () => {
+  const html = await readFile(
+    new URL('../frontend-web/index.html', import.meta.url),
+    'utf8'
+  );
+
+  for (const id of [
+    'event-search',
+    'event-id',
+    'event-result'
+  ]) {
+    assert.ok(html.includes(`id="${id}"`));
+  }
+});
+
+test('dashboard includes responsive mobile styling', async () => {
+  const css = await readFile(
+    new URL('../frontend-web/assets/styles/main.css', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(css, /@media\s*\(max-width:\s*500px\)/);
+  assert.match(css, /overflow-wrap:\s*anywhere/);
+  assert.match(css, /\.shop-readings/);
+});

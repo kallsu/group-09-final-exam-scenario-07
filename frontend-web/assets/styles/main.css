@@ -5,3 +5,129 @@
 /* Manual actuator control */
 /* Personal access exercise */
 #actuator-error{color:#ad2021}#actuator-error:empty{display:none}#actuator-table caption{text-align:left;padding:12px;font-weight:600}#actuator-table th[scope="row"]{background:transparent}#actuator-table [data-field="message"]{margin:8px 0 0}#actuator-table [data-field="message"]:empty{display:none}.actuator-fresh{color:#286b49}.actuator-uncertain{color:#665c3b}.actuator-buttons{min-width:130px}.actuator-buttons button{min-width:44px;min-height:44px;margin-bottom:4px}#actuators :focus-visible{outline:3px solid #755497;outline-offset:3px}
+
+/* Scenario S07 - SHOP-01 dashboard */
+
+.shop-dashboard {
+    background: #f5f6f8;
+}
+
+.shop-dashboard main {
+    min-width: 0;
+}
+
+.shop-dashboard header,
+.shop-dashboard nav {
+    background: #ffffff;
+}
+
+.shop-readings {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.shop-readings article {
+    min-width: 0;
+    border-radius: 12px;
+}
+
+.reading-value {
+    font-size: 2rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+    overflow-wrap: anywhere;
+}
+
+.shop-dashboard .status {
+    font-size: 1rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.reading-details {
+    margin: 16px 0 0;
+    font-size: 0.9rem;
+}
+
+.reading-details dt {
+    color: #666;
+    font-weight: 600;
+}
+
+.reading-details dd {
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+}
+
+.event-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.event-search input {
+    flex: 1;
+    min-width: 0;
+}
+
+#event-result {
+    margin-top: 16px;
+    overflow-wrap: anywhere;
+}
+
+#event-result article {
+    margin-bottom: 12px;
+}
+
+.shop-dashboard button,
+.shop-dashboard input {
+    min-height: 44px;
+}
+
+.shop-dashboard :focus-visible {
+    outline: 3px solid #755497;
+    outline-offset: 3px;
+}
+
+@media (max-width: 1000px) {
+    .shop-readings {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 500px) {
+    .shop-dashboard main {
+        padding: 16px;
+    }
+
+    .shop-dashboard nav {
+        flex-wrap: wrap;
+    }
+
+    .shop-dashboard h1 {
+        font-size: 1.5rem;
+    }
+
+    .shop-readings {
+        grid-template-columns: 1fr;
+    }
+
+    .shop-dashboard article {
+        padding: 16px;
+    }
+
+    .shop-dashboard #controls button {
+        width: 100%;
+    }
+
+    .event-search {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .event-search input,
+    .event-search button {
+        width: 100%;
+    }
+}
