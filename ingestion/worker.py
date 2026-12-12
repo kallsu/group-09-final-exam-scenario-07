@@ -3,6 +3,7 @@ from threading import current_thread
 from time import monotonic
 
 from rules import apply_rules
+from telemetry_event import FeatureToken
 
 
 class Worker:
@@ -14,6 +15,9 @@ class Worker:
     def process(self, raw, trace):
         """Process exactly one queued message and record every terminal outcome."""
         name = current_thread().name
+        if isinstance(raw, FeatureToken):
+            self.store_token(raw, trace, name)
+            return
         with trace.lock:
             wait = max(0, int((monotonic() - trace.enqueued_at) * 1000))
             trace.record(self.store, "transform_started", "started", worker_name=name, duration_ms=wait)
@@ -47,6 +51,25 @@ class Worker:
         trace.record(self.store, "database_inserted" if inserted else "database_duplicate",
                      "succeeded" if inserted else "duplicate", worker_name=name,
                      duration_ms=max(0, int((monotonic() - started) * 1000)))
+
+    def store_token(self, token, trace, worker_name):
+        trace.record(self.store, "database_write_started", "started", worker_name=worker_name)
+        try:
+            result = self.store.insert_feature_token(token)
+        except Exception:
+            trace.record(self.store, "database_write_failed", "failed", worker_name=worker_name,
+                         error=RuntimeError("Feature token write failed"))
+            return
+        if result == "future":
+            trace.record(self.store, "message_rejected", "rejected", worker_name=worker_name,
+                         error=ValueError("Token observation timestamp is in the future"))
+            return
+        stage, outcome = {
+            "inserted": ("database_inserted", "succeeded"),
+            "duplicate": ("database_duplicate", "duplicate"),
+            "expired": ("token_expired", "suppressed"),
+        }[result]
+        trace.record(self.store, stage, outcome, worker_name=worker_name)
 
     def run(self):
         """Consume each queue entry once, continuing after unexpected errors."""

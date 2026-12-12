@@ -6,7 +6,7 @@ CREATE TABLE ingestion_trace_events (
     event_id VARCHAR(64),
     run_id TEXT,
     stage TEXT NOT NULL CHECK (stage IN (
-        'mqtt_received','message_validated','message_rejected','token_suppressed',
+        'mqtt_received','message_validated','message_rejected','token_suppressed','token_expired',
         'queue_enqueued','queue_enqueue_failed','transform_started',
         'transform_succeeded','transform_failed','raw_inserted','raw_duplicate',
         'raw_write_failed','database_write_started','database_inserted',
@@ -77,6 +77,19 @@ CREATE TABLE telemetry_events (
 CREATE INDEX ix_telemetry_run ON telemetry_events (run_id);
 CREATE INDEX ix_telemetry_device_field_time
     ON telemetry_events (run_id, device_id, sensor_field, observed_at DESC);
+
+-- Allowed synthetic tokens are independent of the ordinary telemetry tables.
+CREATE TABLE feature_tokens (
+    event_id VARCHAR(64) PRIMARY KEY CHECK (event_id ~ '^[A-Za-z0-9-]{1,64}$'),
+    run_id TEXT NOT NULL CHECK (run_id ~ '^[A-Za-z0-9-]{1,64}$'),
+    device_id TEXT NOT NULL CHECK (device_id ~ '^[A-Za-z0-9-]{1,64}$'),
+    token_value TEXT NOT NULL,
+    observed_at TIMESTAMPTZ NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    CHECK (observed_at <= received_at)
+);
+CREATE INDEX ix_feature_tokens_observed_at ON feature_tokens (observed_at);
+CREATE INDEX ix_feature_tokens_run ON feature_tokens (run_id);
 
 CREATE TABLE IF NOT EXISTS device_registrations (
     device_id TEXT PRIMARY KEY,

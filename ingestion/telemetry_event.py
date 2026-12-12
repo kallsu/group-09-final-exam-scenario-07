@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -20,3 +20,14 @@ class TelemetryEvent:
     raw_event: dict[str, Any]
     low_stock: bool | None = None
     full: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureToken:
+    """An allowed synthetic token for the dedicated retention store."""
+
+    event_id: str
+    run_id: str
+    device_id: str
+    observed_at: datetime
+    value: str = field(repr=False)

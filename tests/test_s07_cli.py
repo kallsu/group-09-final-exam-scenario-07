@@ -4,6 +4,7 @@ import os
 import sys
 import unittest
 from contextlib import redirect_stderr
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -143,15 +144,39 @@ class FixtureAdapterTests(unittest.TestCase):
         self.assertEqual(fixture["payload"], before)
 
     def test_standard_and_token_fixtures_are_not_converted(self):
-        for ref in ("X01", "X02", "X03", "X04", "X20", "X21", "X25", "X05", "X09"):
+        for ref in ("X01", "X02", "X03", "X04", "X20", "X21", "X25", "X05"):
             with self.subTest(ref=ref):
                 payload = self.fixture(ref)["payload"]
                 self.assertEqual(cli.to_envelope(payload), payload)
+
+    def test_x09_uses_token_age_to_create_a_standard_envelope(self):
+        payload = self.fixture("X09")["payload"]
+        now = datetime(2026, 12, 12, 8, tzinfo=timezone.utc)
+        envelope = cli.to_envelope(payload, now=now)
+        self.assertEqual(envelope, {"event_id": payload["event_id"], "device_id": payload["device_id"],
+                                   "run_id": payload["run_id"], "timestamp": "2026-12-11T07:00:00Z",
+                                   "sensor_field": "feature_token", "value": payload["feature_token"],
+                                   "unit": "token", "collection_allowed": True})
+        self.assertIn("token_age_h", payload)
+        _, message = cli.build_message(self.fixture("X09"), RUN)
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(message["timestamp"])
+        self.assertLess(abs(age - timedelta(hours=25)), timedelta(seconds=2))
+        self.assertEqual(message["run_id"], RUN)
+        forbidden = cli.to_envelope({**payload, "collection_allowed": False}, now=now)
+        self.assertIs(forbidden["collection_allowed"], False)
+
+    def test_x09_rejects_invalid_age_and_retention_inputs(self):
+        payload = self.fixture("X09")["payload"]
+        for change in ({"token_age_h": -1}, {"token_age_h": True}, {"token_age_h": 10**10},
+                       {"retention_h": 23}, {"retention_h": None}):
+            with self.subTest(change=change), self.assertRaisesRegex(cli.CliError, next(iter(change))):
+                cli.to_envelope({**payload, **change})
 
 
 class ResetTests(unittest.TestCase):
     def test_every_statement_is_scoped_to_the_run_by_parameter(self):
         statements = cli.reset_statements(RUN)
+        self.assertIn("feature_tokens", cli.RESET_TABLES)
         self.assertEqual(len(statements), len(cli.RESET_TABLES))
         for (query, params), table in zip(statements, cli.RESET_TABLES):
             self.assertEqual(query, f"DELETE FROM {table} WHERE run_id = %s")
