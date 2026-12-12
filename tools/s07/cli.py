@@ -6,11 +6,13 @@
     docker compose exec backend python -m s07 reset
     docker compose exec backend python -m s07 token
 
-`inject` publishes a fixture payload unchanged except for `run_id`, which is
-set to the live run so ingestion accepts it (ingestion/subscriber.py rejects
-any other run). `event_id` and `device_id` are preserved, as the spec requires
-(fixture "interfaces.simulator_injection"); `--fresh-event-id` gives a rerun a
-new ID. `reset` deletes only the live run's rows.
+`inject` sets `run_id` to the live run so ingestion accepts the message
+(ingestion/subscriber.py rejects any other run). `event_id` and `device_id` are
+preserved, as the spec requires (fixture "interfaces.simulator_injection");
+`--fresh-event-id` gives a rerun a new ID. X06, X07 and X08 state rule inputs
+instead of a sensor reading, so they are converted to the standard telemetry
+envelope first (D-503). Every other payload is published as it is.
+`reset` deletes only the live run's rows.
 """
 import argparse
 import json
@@ -43,6 +45,17 @@ TELEMETRY_KINDS = {"valid_telemetry", "invalid_telemetry", "recovery"}
 # raw_events). Table names are constants, never user input. W3 adds its token
 # table here when it exists (D-013b).
 RESET_TABLES = ("telemetry_events", "raw_events", "ingestion_trace_events")
+
+
+# D-503: rule fixtures -> standard envelope, keyed by the field with the reading:
+# (sensor_field, unit, rule input, check that the rule input matches our rule).
+# The rule inputs are never published; the limits are D-012's.
+RULE_FIXTURES = {
+    "product_code": ("product_code", "code", "catalogue_codes",
+                     lambda value, codes: isinstance(codes, list) and value in codes),
+    "shelf_weight_g": ("shelf_weight", "g", "threshold_g", lambda value, limit: limit == 500),
+    "customer_count": ("customer_count", "persons", "limit_persons", lambda value, limit: limit == 10),
+}
 
 
 class CliError(Exception):
@@ -82,6 +95,21 @@ def resolve_fixtures(ref, scenario):
     return [fixtures[fid] for fid in case["fixture_ids"]]
 
 
+def to_envelope(payload):
+    """Return a copy of the payload, with a rule fixture converted to telemetry (D-503)."""
+    if "sensor_field" in payload:
+        return dict(payload)
+    for source, (sensor_field, unit, rule_input, matches) in RULE_FIXTURES.items():
+        if source not in payload:
+            continue
+        value = payload[source]
+        if not matches(value, payload.get(rule_input)):
+            raise CliError(f"{rule_input} is missing or does not match the implemented rule")
+        envelope = {k: v for k, v in payload.items() if k not in (source, rule_input)}
+        return {**envelope, "sensor_field": sensor_field, "value": value, "unit": unit}
+    return dict(payload)
+
+
 def build_message(fixture, run_id, fresh_event_id=False):
     """Return (topic, payload) for one telemetry fixture."""
     kind = fixture.get("kind")
@@ -89,7 +117,7 @@ def build_message(fixture, run_id, fresh_event_id=False):
         raise CliError(f"{fixture['id']} is a command: send it through the operator API (D-014), not inject")
     if kind not in TELEMETRY_KINDS:
         raise CliError(f"{fixture['id']} ({kind}) is not an MQTT fixture")
-    payload = dict(fixture["payload"])
+    payload = to_envelope(fixture["payload"])
     payload["run_id"] = require_safe_id(run_id, "run_id")
     device_id = require_safe_id(payload.get("device_id"), "device_id")
     if fresh_event_id:

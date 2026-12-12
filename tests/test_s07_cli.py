@@ -77,6 +77,68 @@ class BuildMessageTests(unittest.TestCase):
                 cli.build_message(self.fixture("X20"), bad)
 
 
+class FixtureAdapterTests(unittest.TestCase):
+    """D-503: X06, X07 and X08 state rule inputs; inject sends the standard envelope."""
+
+    COMMON = {"run_id": RUN, "device_id": "SHOP-01"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.scenario = cli.load_scenario()
+
+    def fixture(self, ref, **changes):
+        fixture = cli.resolve_fixtures(ref, self.scenario)[0]
+        return {**fixture, "payload": {**fixture["payload"], **changes}}
+
+    def test_rule_fixtures_become_the_standard_envelope(self):
+        expected = {
+            "X06": {"event_id": "s07-rule-06", "timestamp": "2026-11-25T12:06:00Z",
+                    "sensor_field": "product_code", "value": "P-01", "unit": "code"},
+            "X07": {"event_id": "s07-rule-07", "timestamp": "2026-11-25T12:07:00Z",
+                    "sensor_field": "shelf_weight", "value": 450, "unit": "g"},
+            "X08": {"event_id": "s07-rule-08", "timestamp": "2026-11-25T12:08:00Z",
+                    "sensor_field": "customer_count", "value": 10, "unit": "persons"},
+        }
+        for ref, fields in expected.items():
+            with self.subTest(ref=ref):
+                _, payload = cli.build_message(self.fixture(ref), RUN)
+                self.assertEqual(payload, {**self.COMMON, **fields})
+
+    def test_converted_fixtures_pass_the_ingestion_validator(self):
+        with mock.patch.object(sys, "path", [str(ROOT / "ingestion"), *sys.path]):
+            from event_transformer import EventTransformer
+        for ref in ("X06", "X07", "X08"):
+            with self.subTest(ref=ref):
+                _, payload = cli.build_message(self.fixture(ref), RUN)
+                EventTransformer().validate(payload)
+
+    def test_fixture_rule_that_differs_from_ours_is_refused(self):
+        for ref, change in (("X06", {"catalogue_codes": ["P-02"]}), ("X06", {"catalogue_codes": "P-01"}),
+                            ("X07", {"threshold_g": 600}), ("X07", {"threshold_g": None}),
+                            ("X08", {"limit_persons": 9})):
+            with self.subTest(ref=ref, change=change):
+                with self.assertRaisesRegex(cli.CliError, next(iter(change))):
+                    cli.build_message(self.fixture(ref, **change), RUN)
+
+    def test_missing_rule_input_is_refused(self):
+        fixture = self.fixture("X07")
+        del fixture["payload"]["threshold_g"]
+        with self.assertRaisesRegex(cli.CliError, "threshold_g"):
+            cli.build_message(fixture, RUN)
+
+    def test_converting_does_not_mutate_the_fixture(self):
+        fixture = self.fixture("X07")
+        before = dict(fixture["payload"])
+        cli.to_envelope(fixture["payload"])
+        self.assertEqual(fixture["payload"], before)
+
+    def test_standard_and_token_fixtures_are_not_converted(self):
+        for ref in ("X02", "X03", "X04", "X20", "X21", "X25", "X05", "X09"):
+            with self.subTest(ref=ref):
+                payload = self.fixture(ref)["payload"]
+                self.assertEqual(cli.to_envelope(payload), payload)
+
+
 class ResetTests(unittest.TestCase):
     def test_every_statement_is_scoped_to_the_run_by_parameter(self):
         statements = cli.reset_statements(RUN)
