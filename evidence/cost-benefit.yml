@@ -1,0 +1,53 @@
+{
+  "requirement_id": "S07-R30",
+  "intended_user": "Authorised shop staff",
+  "activity": "Find out which of two shelves needs restocking (staff seconds to identify low stock)",
+  "procedure": "Task (S07-C30): SHOP-01 shelf A weighs 450 g and shelf B weighs 800 g; a shelf needs restocking below 500 g. Correct answer: shelf A needs restocking; shelf B does not. One operator (Juji) did the same task with both methods on one PC. One on-screen stopwatch was used for both: pressing Go showed the question and started the time, and the operator pressed Stop after saying both weights and the answer. IDs were typed by hand, without copy and paste or page search. Baseline (S07-X30): look up both readings by event ID in a shelf log of 20 synthetic readings in time order, and compare each weight with 500 g. Prototype (S07-X31): look up the same two event IDs (s07-shelf-a, s07-shelf-b) with Event lookup on the dashboard, which shows the weight and the status. The readings were sent over MQTT to the local stack at commit ecd92e8 and stored in PostgreSQL. Order: two practice runs with two other shelves (manual 10.7 s, prototype 25.1 s; not used in the result), then the timed manual run, then the timed prototype run. The operator confirmed that both answers were correct.",
+  "evidence_refs": [
+    "fixtures/scenario-cases.yml",
+    "SCENARIO.md",
+    "README.md",
+    "frontend-web/scripts/telemetry.js"
+  ],
+  "baseline": {
+    "value": 14.9,
+    "unit": "s",
+    "source": "S07-X30, manual log, one run by Juji, finished 2026-12-12T16:59:44Z",
+    "kind": "measured"
+  },
+  "prototype": {
+    "value": 18.5,
+    "unit": "s",
+    "source": "S07-X31, dashboard Event lookup, one run by Juji, finished 2026-12-12T17:00:06Z",
+    "kind": "measured"
+  },
+  "one_time_cost": {
+    "value": null,
+    "currency": "THB",
+    "source": "Development effort is estimated at about 60 hours: about 12 hours for each of 5 members. No sourced hourly rate, so it has no monetary value. No hardware was bought."
+  },
+  "annual_operating_cost": {
+    "value": null,
+    "currency": "THB",
+    "source": "The prototype runs locally and is not deployed. No hosting quote was collected, so no annual cost is claimed."
+  },
+  "assumptions": [
+    "The prototype was 3.6 s slower than the manual log in this test. We report the measured direction and claim no time saving.",
+    "One operator did one timed run per method, so this is an observation, not an average.",
+    "The operator had prepared the test and knew the weights beforehand. The manual run came first, so practice may have helped the prototype run.",
+    "The operator also worked the stopwatch, and confirmed their own answers. Nobody else observed the runs.",
+    "The manual log has 20 readings. This length is our own choice and affects the manual time. Longer logs were not tested.",
+    "Development hours are estimated, not recorded. Juji's 12 hours come from the times of commits and work messages between 2026-12-08 and 2026-12-13, where breaks of more than 45 minutes are not counted, and Juji confirmed the total. The other four members are assumed to have spent about the same, as stated by Juji."
+  ],
+  "difference": 3.6,
+  "annual_benefit": null,
+  "annual_net_benefit": null,
+  "simple_payback_years": null,
+  "missing_inputs": [
+    "Development hours confirmed by the other four members",
+    "A sourced hourly labour cost",
+    "How often staff do this task per year",
+    "Deployment and hosting costs",
+    "Repeated runs with other operators and longer logs"
+  ]
+}
