@@ -1,4 +1,4 @@
-# Timila confirmed her personal account; ongoing tool checks remain attributed to Codex.
+# Timila-approved record; AI-generated changes and tool checks are attributed to Codex.
 student_id: '6704864019'
 entries:
 - id: AI-C02
@@ -376,3 +376,38 @@ entries:
     were reviewed rather than independently repeated here. Public MQTT remains unverified. The final
     merge/build ZIP and Canvas receipt require later verification; neither is claimed completed by
     this entry. Test timestamp is record assembly time.
+- id: AI-PACKAGING-FIX
+  date_utc: '2026-12-13T08:04:28Z'
+  task_ref: 'Submission build after GitHub PR #39 / omitted startup source script'
+  tool: Codex desktop
+  purpose: Fix the source ZIP filter dropping the committed secret-generation startup script.
+  prompt_excerpt: 'Summary: proceed after PR #39 merged. After Codex identified the packaging failure,
+    Timila approved a narrow tools/project.py fix and regression tests with local verification.'
+  response_excerpt: 'Summary: the secrets filename-prefix rule excluded tools/s07/secrets-init.sh.
+    Include that exact source path while preserving exclusions for secret files, neighboring scripts,
+    hidden files and private directories.'
+  decision: adapted
+  reason: Timila approved the scoped fix. Codex diagnosed the GitHub build log, generated the patch
+    and regression tests, and executed verification. The exact-path exception retains the public
+    startup generator without broadly allowing secrets-prefixed files.
+  output_used: Packaging allowlist correction in tools/project.py and committed-blob/security-boundary
+    regression coverage in tests/test_submission_contract.py.
+  verification_method: Read the failed Build submission ZIP log for merge bcac94f. Compare all committed
+    evidence references against frozen_files. Run 15 submission-contract tests and the full Python
+    3.12 project check. Execute the new test against the old filter to verify it detects the failure.
+    Export committed source using the corrected filter, inspect exact generator bytes, extract the
+    ZIP and validate authored evidence/references.
+  verification_result: The original script was the only referenced path excluded by the filter. All
+    15 submission-contract tests and full project.py check passed. The new regression failed against
+    the old filter because the generator was missing. The corrected export retained the exact script
+    bytes and passed extracted authored validation. Synthetic .env, credentials, secrets.json, similarly
+    named scripts and private directory fixtures remained excluded. Codex executed these checks.
+  evidence_refs:
+  - tools/project.py
+  - tests/test_submission_contract.py
+  - tools/s07/secrets-init.sh
+  - compose.yaml
+  limitations: This verification covered the filter, committed source export and extracted authored
+    evidence. It did not produce the final workflow-generated Canvas artifact or establish public-broker
+    connectivity. Those outcomes must be verified separately for the final merged revision. No secret
+    values were added to source or evidence.

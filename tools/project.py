@@ -260,7 +260,9 @@ def includable(name):
     return (
         not any(part.lower() in PRIVATE or (part.startswith(".") and part not in SOURCE_NAMES)
                 or part == "__pycache__" for part in parts)
-        and not filename.startswith((".env", "credential", "secrets", "peer-review", "viva"))
+        # This committed source generates secrets at startup; it contains no secret values.
+        and (name == "tools/s07/secrets-init.sh"
+             or not filename.startswith((".env", "credential", "secrets", "peer-review", "viva")))
         and (parts[-1] in SOURCE_NAMES or PurePosixPath(filename).suffix in SOURCE_SUFFIXES)
     )
 
