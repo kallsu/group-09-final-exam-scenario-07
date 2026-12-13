@@ -373,7 +373,8 @@ entries:
   - tools/s07/observe.py
   - fixtures/scenario-cases.yml
   limitations: Owner-run records are attributed to the owners; their detailed terminal observations
-    were reviewed rather than independently repeated here. Public MQTT remains unverified. The final
+    were reviewed rather than independently repeated here. Public MQTT was unverified when this was
+    written; Juji later ran one passing public-broker telemetry check (see group-answer.yml). The final
     merge/build ZIP and Canvas receipt require later verification; neither is claimed completed by
     this entry. Test timestamp is record assembly time.
 - id: AI-PACKAGING-FIX
