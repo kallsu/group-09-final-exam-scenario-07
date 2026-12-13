@@ -123,15 +123,41 @@ class SubmissionContractTests(unittest.TestCase):
         blobs = dict(frozen_files("HEAD", self.root))
         self.assertEqual({name: blobs[name] for name in expected}, expected)
 
+    def test_zip_keeps_secret_generator_but_excludes_secret_files(self):
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=self.root, check=True,
+                                  stdout=subprocess.PIPE).stdout
+
+        generator = "tools/s07/secrets-init.sh"
+        source = (ROOT / generator).read_bytes()
+        excluded = ("tools/s07/secrets.json", "tools/s07/secrets-init-copy.sh",
+                    "tools/s07/credentials.json", "tools/s07/.env",
+                    "secrets/tools/s07/secrets-init.sh")
+        git("init")
+        for name in (generator, *excluded):
+            target = self.root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source if name == generator else b"synthetic-private-fixture\n")
+        git("add", generator, *excluded)
+        git("-c", "user.name=Fixture", "-c", "user.email=synthetic@example.invalid",
+            "commit", "-m", "Synthetic generator and exclusion fixtures")
+
+        blobs = dict(frozen_files("HEAD", self.root))
+        self.assertEqual(blobs[generator], source)
+        self.assertTrue(set(excluded).isdisjoint(blobs))
+
     def test_zip_exclusion_policy(self):
         for name in ("internals/SETUP.md", ".github/workflows/check-project.yml",
                      "evidence/observation.txt", "evidence/ai-use/example.yml",
                      "staff/fixture.json", "debug.log", "private/notes.yml",
-                     "backend-api/.env", "node_modules/dependency/package.json"):
+                     "backend-api/.env", "node_modules/dependency/package.json",
+                     "tools/s07/secrets-init-copy.sh", "tools/s07/secrets.json",
+                     "private/tools/s07/secrets-init.sh"):
             with self.subTest(name=name):
                 self.assertFalse(includable(name))
         for name in ("group.yml", "evidence/group-answer.yml", "evidence/ai-use/00000001.yml",
-                     "backend-api/Dockerfile", "fixtures/baseline-temperature.json"):
+                     "backend-api/Dockerfile", "fixtures/baseline-temperature.json",
+                     "tools/s07/secrets-init.sh"):
             with self.subTest(name=name):
                 self.assertTrue(includable(name))
 
