@@ -1,0 +1,232 @@
+student_id: '6804860002'
+entries:
+  - id: AI-01
+    date_utc: '2026-12-13T05:20:25Z'
+    task_ref: 'W4 - Dashboard and event lookup'
+    tool: 'ChatGPT Browser WebChat'
+    purpose: >-
+      Implement a responsive dashboard for SHOP-01
+      telemetry and event lookup.
+    prompt_excerpt: >-
+      Summary: Help implement the assigned dashboard
+      using the existing backend API and team requirements.
+    response_excerpt: >-
+      Summary: Generated HTML, CSS, JavaScript and frontend
+      tests for telemetry readings, event lookup,
+      responsive layout and automatic refresh.
+    decision: adapted
+    reason: >-
+      I accepted the generated implementation because it
+      followed the existing API structure and my assigned
+      workstream. I applied the changes and checked the
+      dashboard behavior before submission.
+    output_used: >-
+      AI-generated dashboard implementation associated
+      with commit 4ec2b1c, committed at
+      2026-12-12T12:58:22Z.
+    verification_method: >-
+      Inspect the changed files, run frontend tests,
+      and manually check the dashboard and event lookup.
+    verification_result: >-
+      The dashboard implementation was submitted and
+      integrated. During final live testing, the event
+      lookup successfully displayed the X26 reading
+      of 450 g with low_stock status.
+    evidence_refs:
+      - frontend-web/index.html
+      - frontend-web/assets/styles/main.css
+      - frontend-web/scripts/telemetry.js
+      - tests/test_frontend_smoke.mjs
+    limitations: >-
+      Retrospective entry recorded on 2026-12-13.
+      The exact original AI interaction time and model
+      are not recorded. Prompt and response are summaries.
+
+  - id: AI-02
+    date_utc: '2026-12-13T05:20:25Z'
+    task_ref: 'W4 - Authorized actuator controls'
+    tool: 'ChatGPT Browser WebChat'
+    purpose: >-
+      Implement actuator controls using the existing
+      authorization and command API.
+    prompt_excerpt: >-
+      Summary: Help implement the four SHOP-01 actuator
+      controls according to the existing API contract.
+    response_excerpt: >-
+      Summary: Generated actuator interface and JavaScript
+      for authorization, command submission, state
+      polling, error handling and frontend tests.
+    decision: adapted
+    reason: >-
+      The implementation separated command acceptance
+      from the actual reported actuator state and
+      followed the existing authorization requirements.
+      I applied the changes and performed manual checks.
+    output_used: >-
+      AI-generated actuator control implementation
+      associated with commit 6b51e70, committed at
+      2026-12-12T14:04:45Z.
+    verification_method: >-
+      Run Python unit tests and frontend smoke tests.
+      Manually check actuator commands, matching event
+      identifiers, token clearing and mobile layout.
+    verification_result: >-
+      Python tests reported 213 tests with 25 skipped
+      and no failures. All 11 frontend smoke tests
+      passed. I confirmed the four actuator command
+      checks, token clearing and mobile layout.
+    evidence_refs:
+      - frontend-web/index.html
+      - frontend-web/assets/styles/main.css
+      - frontend-web/scripts/actuators.js
+      - tests/test_frontend_smoke.mjs
+    limitations: >-
+      Retrospective entry. The original interaction
+      timestamp and model are not recorded.
+      Automated smoke tests do not replace complete
+      end-to-end browser testing.
+
+  - id: AI-03
+    date_utc: '2026-12-13T05:20:25Z'
+    task_ref: 'W4 - C26 and F-04'
+    tool: 'ChatGPT Browser WebChat'
+    purpose: >-
+      Handle temporary database read failures and
+      prevent stale frontend caching.
+    prompt_excerpt: >-
+      Summary: Implement safe dashboard behavior during
+      PostgreSQL outages and address the frontend
+      caching issue identified by the team.
+    response_excerpt: >-
+      Summary: Generated HTTP status handling,
+      unavailable reading messages, event lookup
+      error handling, Nginx cache configuration
+      and additional frontend tests.
+    decision: adapted
+    reason: >-
+      Unavailable readings should not be presented
+      as current data. The dashboard should recover
+      through automatic refresh. The cache configuration
+      also addressed feedback from Juji.
+    output_used: >-
+      AI-generated outage handling and cache changes
+      associated with commit 9031d25, committed at
+      2026-12-12T14:41:42Z.
+    verification_method: >-
+      Run Python unit tests, frontend smoke tests,
+      Nginx configuration validation and manual
+      database outage checks.
+    verification_result: >-
+      Python tests reported 213 tests with 25 skipped
+      and no failures. All 14 frontend smoke tests
+      passed. Nginx configuration validation passed
+      and the frontend returned Cache-Control no-cache.
+      Live API testing demonstrated HTTP 200 before
+      the outage, HTTP 503 during the outage and
+      HTTP 200 after recovery.
+    evidence_refs:
+      - frontend-web/scripts/http.js
+      - frontend-web/scripts/telemetry.js
+      - frontend-web/nginx.conf
+      - tests/test_frontend_smoke.mjs
+    limitations: >-
+      Retrospective entry. The original interaction
+      timestamp and model are not recorded.
+      Some frontend tests check source behavior rather
+      than executing a complete browser interaction.
+
+  - id: AI-04
+    date_utc: '2026-12-13T05:20:25Z'
+    task_ref: 'F-04 - Final live verification'
+    tool: 'ChatGPT Browser WebChat'
+    purpose: >-
+      Troubleshoot the local Docker environment and
+      execute the required database outage test twice.
+    prompt_excerpt: >-
+      Summary: Help troubleshoot Docker connectivity
+      and guide the F-04 test according to README
+      section 8 without inventing evidence.
+    response_excerpt: >-
+      Summary: Suggested checking Docker contexts
+      and WSL status, switching to the working
+      Rancher Desktop engine, rebuilding the system,
+      resetting test data, injecting X26, stopping
+      PostgreSQL and verifying recovery.
+    decision: adopted
+    reason: >-
+      The Docker Desktop engine was unavailable.
+      I verified that the default context connected
+      to Rancher Desktop before switching contexts.
+      The testing procedure followed the README.
+    output_used: >-
+      Troubleshooting commands, SQL verification
+      queries, API requests and manual dashboard
+      verification instructions.
+    verification_method: >-
+      Personally execute commands and inspect actual
+      terminal responses and dashboard results.
+      Compare received_at before and after recovery
+      to verify that the original event survived.
+    verification_result: >-
+      Both F-04 runs passed on 2026-12-13 using
+      commit f4c54efd1ee6fd6f5584ee26641b7bb4db3f4aec
+      and run ID s07-b97b1a7be7a0c125.
+      The API returned HTTP 200, HTTP 503 and
+      HTTP 200 in both runs. The dashboard displayed
+      safe unavailable messages during the outages.
+      Both original events recovered without
+      reinjection and retained their received_at values.
+      The first recovery was screenshot verified and
+      the second was personally confirmed.
+    evidence_refs:
+      - README.md
+      - fixtures/scenario-cases.yml
+      - evidence/debugging.yml
+      - frontend-web/scripts/telemetry.js
+    limitations: >-
+      AI guided the procedure but Raymond personally
+      executed the commands. Independent MQTT
+      subscriber observation was not performed.
+      The exact model is not recorded.
+
+  - id: AI-05
+    date_utc: '2026-12-13T05:20:25Z'
+    task_ref: 'W4 - Final evidence preparation'
+    tool: 'ChatGPT Browser WebChat'
+    purpose: >-
+      Organize individual AI-use records, debugging
+      evidence and personal reflections.
+    prompt_excerpt: >-
+      Summary: Complete the assigned evidence accurately,
+      preserve teammates' work, distinguish actual
+      observations from expectations and avoid
+      inventing personal contributions or test results.
+    response_excerpt: >-
+      Summary: Generated proposed YAML evidence and
+      reflection drafts based on repository records,
+      terminal outputs, screenshots and my confirmation
+      of the personal contribution summary.
+    decision: adapted
+    reason: >-
+      The drafts organize the evidence in the required
+      format while acknowledging AI-generated
+      implementation and my personal verification.
+    output_used: >-
+      Draft F-04 debugging record, individual AI-use
+      entries and personal reflection.
+    verification_method: >-
+      Compare the draft with actual test outputs,
+      repository commits and evidence schemas.
+    verification_result: >-
+      The recorded F-04 results match the supplied
+      terminal outputs and dashboard observations.
+      Final repository validation is not yet recorded.
+    evidence_refs:
+      - evidence/debugging.yml
+      - template/ai-use.schema.yml
+      - template/individual-reflections.schema.yml
+    limitations: >-
+      AI assisted with drafting the reflection.
+      The student must personally review the complete
+      record. Historical interaction timestamps are
+      unavailable and are not invented.

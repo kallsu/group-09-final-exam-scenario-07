@@ -1,0 +1,96 @@
+student_id: '6804860002'
+reflections:
+  - topic: 'Personal contribution to W4'
+    reflection: >-
+      My responsibility was W4, which focused on
+      the dashboard and actuator controls. I used
+      ChatGPT to help generate implementation code
+      for the dashboard, event lookup, actuator
+      controls and database outage handling.
+      My personal contribution involved applying
+      the changes, checking the implementation,
+      running tests, verifying results and managing
+      GitHub branches and pull requests. I also
+      reviewed teammate work and followed feedback
+      during integration. I do not claim that the
+      AI-generated implementation was independently
+      written by me.
+    evidence_refs:
+      - frontend-web/index.html
+      - frontend-web/scripts/telemetry.js
+      - frontend-web/scripts/actuators.js
+      - tests/test_frontend_smoke.mjs
+
+  - topic: 'Implementation decisions and AI verification'
+    reflection: >-
+      One important decision was to display unavailable
+      messages during database outages rather than
+      continue showing potentially outdated readings.
+      This prevents users from treating old information
+      as current data. Automatic refresh allows the
+      dashboard to recover when the service returns.
+      I also learned that accepting an actuator command
+      does not necessarily mean the actuator has
+      completed the action. The reported state and
+      matching command identifier must be checked.
+      I used automated tests and manual verification
+      to check the AI-generated implementation.
+    evidence_refs:
+      - frontend-web/scripts/http.js
+      - frontend-web/scripts/telemetry.js
+      - frontend-web/scripts/actuators.js
+      - tests/test_frontend_smoke.mjs
+
+  - topic: 'Debugging and failure recovery'
+    reflection: >-
+      During final testing, Docker could not connect
+      to its configured engine. With AI guidance,
+      I checked Docker contexts and WSL status.
+      I found that Rancher Desktop was running
+      while Docker Desktop was stopped. After
+      verifying the available engine, I switched
+      contexts and rebuilt the system successfully.
+      I then personally completed two F-04 tests.
+      Both tests showed HTTP 200 before the outage,
+      HTTP 503 during the outage and HTTP 200 after
+      PostgreSQL recovered. Comparing received_at
+      before and after recovery helped me verify
+      that the original stored event survived
+      without reinjection.
+    evidence_refs:
+      - README.md
+      - evidence/debugging.yml
+      - fixtures/scenario-cases.yml
+
+  - topic: 'Learning and limitations'
+    reflection: >-
+      This project helped me understand how a frontend
+      communicates with a backend API to display
+      sensor readings and send actuator commands.
+      I learned why temporary service failures
+      should return safe error messages instead of
+      exposing internal database details. I also
+      gained practical experience with Git branches,
+      pull requests, Docker containers and testing
+      an integrated IoT system. AI generated much
+      of the implementation and assisted with
+      troubleshooting and evidence drafting.
+      My responsibility was to review, apply and
+      verify the results rather than assume that
+      generated code was automatically correct.
+      Independent MQTT subscriber observation was
+      not performed during my final F-04 tests.
+    evidence_refs:
+      - frontend-web/scripts/telemetry.js
+      - frontend-web/scripts/actuators.js
+      - evidence/debugging.yml
+      - tests/test_frontend_smoke.mjs
+
+ai_entry_ids:
+  - AI-01
+  - AI-02
+  - AI-03
+  - AI-04
+  - AI-05
+
+integrity_confirmation: true

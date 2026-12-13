@@ -80,9 +80,54 @@ cases:
   - README.md
 - id: F-04
   student_id: '6804860002'
-  trigger: 'S07-X26: Inject the event, stop PostgreSQL, check the read failure, then restore and
-    read the same event.'
-  observed: ''
-  diagnosis: ''
-  rerun_outcome: ''
-  evidence_refs: []
+  trigger: 'S07-X26: Inject the event, stop PostgreSQL, check the read failure, then restore and read the same event.'
+  observed: >-
+    Personally executed by Raymond Po with AI guidance on
+    2026-12-13 UTC using commit
+    f4c54efd1ee6fd6f5584ee26641b7bb4db3f4aec
+    and run ID s07-b97b1a7be7a0c125.
+    After resetting, both raw_events and telemetry_events
+    returned zero rows for s07-failure-04.
+    X26 was injected at 05:10:31 UTC.
+    The API returned HTTP 200 with one matching event,
+    shelf weight 450 g and status low_stock.
+    After stopping PostgreSQL, the API returned HTTP 503
+    at 05:12:21 UTC with the message
+    "Telemetry data is temporarily unavailable."
+    The dashboard displayed a temporary service unavailable
+    message, Reading unavailable on all three reading cards,
+    and an HTTP 503 event lookup error.
+    No internal database details were displayed in the
+    checked API response or dashboard messages.
+  diagnosis: >-
+    Stopping PostgreSQL prevented the backend from reading
+    stored telemetry. The API returned HTTP 503 to indicate
+    temporary service unavailability rather than exposing
+    internal database error details. The dashboard cleared
+    unavailable readings instead of presenting potentially
+    misleading stale values and continued automatic refresh.
+  rerun_outcome: >-
+    PostgreSQL was restored and the API returned HTTP 200
+    at 05:12:48 UTC. The original event was recovered
+    without reinjection, retaining received_at
+    2026-12-13T05:10:31.627294+00:00.
+    The dashboard event lookup recovered successfully.
+    After another reset, both database queries again
+    returned zero matching rows. X26 was injected at
+    05:14:33 UTC under the same run ID.
+    The API returned HTTP 200 before the outage and
+    HTTP 503 at 05:15:03 UTC after PostgreSQL was stopped.
+    The dashboard displayed the expected unavailable
+    messages again. After restoring PostgreSQL, HTTP 200
+    was returned at 05:16:24 UTC with the same event,
+    450 g, low_stock and unchanged received_at
+    2026-12-13T05:14:33.760802+00:00.
+    Dashboard recovery was personally confirmed by Raymond.
+    Both outage and recovery runs passed.
+    Independent MQTT subscriber observation was not performed.
+  evidence_refs:
+    - README.md
+    - fixtures/scenario-cases.yml
+    - frontend-web/scripts/http.js
+    - frontend-web/scripts/telemetry.js
+    - tests/test_frontend_smoke.mjs
