@@ -4,25 +4,29 @@ entries:
   date_utc: '2026-12-11T20:19:07Z'
   task_ref: 'T12 / C03 / C07 / w3/c03-low-stock'
   tool: Codex desktop
-  purpose: Implement and independently check the D-012 low-stock boundary.
-  prompt_excerpt: 'Compute and fill low_stock and status for shelf_weight. Test
+  purpose: Implement and test the D-012 low-stock boundary.
+  prompt_excerpt: 'Summary: Compute and fill low_stock and status for shelf_weight. Test
     X03, X07 and X20 at 450 g and the adjacent 500 g boundary. Keep the
     invalid-data tests and run against isolated PostgreSQL.'
-  response_excerpt: 'Persist the decimal shelf weight, low-stock flag and status
+  response_excerpt: 'Summary: Persist the decimal shelf weight, low-stock flag and status
     through the existing ingestion writer. Use X07 rule data to build a standard
     telemetry event and a separate boundary event.'
   decision: adapted
-  reason: The owner approved the transformer and database tests first, then
-    approved updating the broker test and using isolated test dependencies.
-  output_used: Shelf-weight rule, broker and PostgreSQL coverage, and draft D-300.
+  reason: Earn reviewed the low-stock implementation and checked its reported
+    results against D-012. The initial implementation put the rule in the
+    transformer. Earn directed the later move to the worker to follow the
+    raw-first design agreed with Timila (AI-C03-C07-REWORK).
+  output_used: Codex generated the initial shelf-weight implementation, broker
+    and PostgreSQL tests, and draft D-300.
   verification_method: 'On Python 3.12 with PostgreSQL 18, run python -m unittest
     discover -s tests -p test_broker_pipeline.py -v and python -m unittest discover
     -s tests -p test_ingestion_database.py -v with C02_TEST_DATABASE_URL set to
     the isolated database. Inspect the SQL round-trip assertions and run git diff --check.'
-  verification_result: '19 broker tests and 12 database tests passed. PostgreSQL
-    returned low_stock=true and status=low_stock for all three 450 g cases, and
-    low_stock=false and status=normal at 500 g. X21 and X25 still produced
-    reason-bearing rejection traces with no raw or typed rows.'
+  verification_result: 'Codex ran 19 broker tests and 12 database tests. All passed.
+    Earn reviewed the reported results and checked that the three 450 g readings
+    were low_stock and exactly 500 g was normal. In the automated PostgreSQL test,
+    X21 and X25 produced rejection traces with reasons and no raw or typed rows.
+    Earn did not report a personal execution of these tests.'
   evidence_refs:
   - DECISIONS.md
   - fixtures/scenario-cases.yml
@@ -31,3 +35,148 @@ entries:
   - tests/test_ingestion_database.py
   limitations: Dashboard display, authorised indicator control and live MQTT
     delivery were outside these ingestion and SQL checks.
+- id: AI-C03-C07-REWORK
+  date_utc: '2026-12-12T07:07:53Z'
+  task_ref: 'C03 / C07 / PR #11, then the X07 test follow-up in PR #20'
+  tool: Codex desktop
+  purpose: Apply the low-stock rule after raw storage and use the shared X07 adapter.
+  prompt_excerpt: 'Summary: Move the low-stock rule out of transformation into a
+    separate function called by the worker after the raw write. Use Juji and
+    Timila’s agreed X07 adapter when it is available.'
+  response_excerpt: 'Summary: Codex moved the calculation after the raw commit,
+    added coverage for write order and duplicates, and later replaced the manually
+    assembled X07 test messages with calls to the shared CLI adapter.'
+  decision: adapted
+  reason: >-
+    Earn reviewed the original implementation and followed the W2–W3 agreement
+    with Timila to save the source reading before rule evaluation so a failed later
+    write leaves the raw reading available. Earn supported Juji’s CLI adapter in
+    the PR discussion because using one converter keeps the test aligned with CLI
+    injection. Juji supplied the shared converter in PR #17.
+  output_used: >-
+    Codex-generated worker and rule changes, D-300 update, and tests.
+    The rework is recorded in commit 648331b in PR #11. The shared-adapter test
+    follow-up was carried into PR #20 as fbcd1e1.
+  verification_method: Codex ran Python 3.12 compilation and unittest discovery
+    with isolated PostgreSQL for the rework. After the converter merged, Codex
+    ran the CLI and database test suites on the adapter change.
+  verification_result: 'The rework run reported 143 passed, 3 existing roster
+    failures and 8 skips. The adapter follow-up passed 24 CLI and 12 database
+    tests, including the 450 g and 500 g boundary cases. These are Codex-run
+    results. Earn’s review of the initial 19 broker and 12 database tests is
+    recorded in AI-C03-C07.'
+  evidence_refs:
+  - DECISIONS.md
+  - ingestion/worker.py
+  - ingestion/rules.py
+  - tools/s07/cli.py
+  - tests/test_broker_pipeline.py
+  - tests/test_ingestion_database.py
+  limitations: The date is the UTC timestamp of the recorded rework commit.
+    The automated runs did not exercise the browser or indicator command.
+- id: AI-C04-C08
+  date_utc: '2026-12-12T07:46:55Z'
+  task_ref: 'US-04 / C04 / C08 / planned PR 10, GitHub PR #20'
+  tool: Codex desktop
+  purpose: Implement the full rule at 10 persons and test the 9-person boundary.
+  prompt_excerpt: 'Summary: Add the customer-count full rule to W3 processing.
+    Use the existing SQL status check and test X04, X08, and the 9-person boundary.'
+  response_excerpt: 'Summary: Codex changed the transformer to prepare customer
+    counts and the worker rule to set full at 10 or more, and generated broker
+    and PostgreSQL tests.'
+  decision: adopted
+  reason: >-
+    The generated code and tests were retained in Earn’s commit 91904a8
+    and merged in PR #20. The rule follows the agreed D-012 boundary.
+  output_used: Customer-count implementation and tests generated by Codex.
+    Timila had already corrected the SQL status text. The tests reuse Juji’s
+    X08 adapter.
+  verification_method: Codex ran the broker, database, and CLI tests on
+    Python 3.12 with isolated PostgreSQL.
+  verification_result: 'Codex reported 57 targeted tests passing. PostgreSQL
+    returned full=true and status=full for X04 and X08 at 10 persons, and
+    full=false and status=normal at 9 persons.'
+  evidence_refs:
+  - DECISIONS.md
+  - database/init.sql
+  - ingestion/event_transformer.py
+  - ingestion/rules.py
+  - tests/test_broker_pipeline.py
+  - tests/test_ingestion_database.py
+  limitations: The date is the UTC timestamp of commit 91904a8. Whether Earn
+    personally ran these tests or reviewed their results is unconfirmed. The
+    checks did not verify the live entrance display.
+- id: AI-C09
+  date_utc: '2026-12-12T11:47:09Z'
+  task_ref: 'US-02 / C09 / issue #26 / planned PR 15, GitHub PR #28'
+  tool: Codex desktop
+  purpose: Add dedicated storage and 24-hour erasure for allowed synthetic tokens.
+  prompt_excerpt: 'Summary: Add a token table and a job to erase tokens older
+    than 24 hours. Keep a token exactly 24 hours old and support X09 and scoped reset.'
+  response_excerpt: 'Summary: Codex generated the schema and migration, allowed-token
+    processing, the periodic sweep, CLI support, and tests. It proposed observation
+    time so delayed receipt does not restart retention.'
+  decision: adopted
+  reason: >-
+    The generated retention implementation was retained in PR #28.
+    Earn does not recall a personal C09 design decision or test, so neither is
+    attributed to Earn here. Timila’s forbidden-token path remains in place.
+  output_used: Codex-generated C09 implementation and verification code, including
+    token-only persistence, periodic deletion, X09 conversion, scoped reset, and D-301.
+  verification_method: >-
+    Codex ran Python 3.12 unittest discovery with isolated
+    PostgreSQL and a disposable local MQTT smoke test. Juji reported a separate
+    integration run in the discussion of PR #28.
+  verification_result: 'Codex’s final pre-publication suite ran 187 tests, with
+    183 passed, 4 skipped, and no failures. Its PostgreSQL tests erased a row
+    aged 25 hours and kept one exactly 24 hours old at a fixed sweep time. Its
+    local smoke test stored a fresh token only in feature_tokens, rejected the
+    already expired X09 from storage, and erased a seeded old row on startup.
+    Juji separately reported that the live sweep erased a 25-hour-old stored row
+    and kept a 23-hour-old row, and that a scoped reset preserved another run.'
+  evidence_refs:
+  - DECISIONS.md
+  - README.md
+  - database/c09-token-retention.sql
+  - ingestion/database.py
+  - ingestion/ingestion_application.py
+  - tools/s07/cli.py
+  - tests/test_ingestion_database.py
+  limitations: The date is the UTC timestamp of the C09 implementation commit
+    fe1fac2. No personal C09 test by Earn is claimed. The exact 24-hour result
+    comes from the controlled database test, while Juji’s live check used 23 hours
+    as its retained comparison.
+- id: AI-F03-LIVE
+  date_utc: '2026-12-12T20:36:36.749Z'
+  task_ref: 'Evidence Step 25 / C25 / F-03 live X25 run'
+  tool: Codex desktop
+  purpose: Verify rejection and repeatability on a running isolated S07 stack.
+  prompt_excerpt: 'Summary: Run F-03 live and prepare the result for integrity review.'
+  response_excerpt: 'Summary: Codex started a disposable Compose stack,
+    ran the X25 fixture twice with a run-scoped reset between attempts,
+    and recorded independent MQTT, PostgreSQL and API observations.'
+  decision: adopted
+  reason: The agent-executed check supplies live evidence for the F-03 entry.
+    Earn’s personal integrity review of the completed record is pending.
+  output_used: Live F-03 and rerun observations recorded in evidence/debugging.yml.
+    This verification did not change the validator.
+  verification_method: >-
+    At bf0a446087d91c8de0e324b94cd3608f46b87347, use a fresh Compose stack. Reset run s07-526b407900e8d5a9,
+    start the independent observer and inject X25. Check the trace by event ID
+    in PostgreSQL and via the frontend proxy. Check raw and typed counts,
+    reset that run and repeat.
+  verification_result: >-
+    The observer recorded s07-failure-03 at 2026-12-12T20:36:36.749Z and 2026-12-12T20:36:39.013Z.
+    Both attempts produced mqtt_received then message_rejected with
+    "shelf_weight requires a finite number", raw=0 and typed=0. The reset
+    cleared both trace rows before the rerun. The API returned HTTP 200
+    with one rejection for each attempt.
+  evidence_refs:
+  - evidence/debugging.yml
+  - README.md
+  - tools/s07/cli.py
+  - tools/s07/observe.py
+  - fixtures/scenario-cases.yml
+  limitations: Local live MQTT and PostgreSQL were exercised by Codex.
+    Earn did not run this check personally. No visual dashboard or public
+    broker was used. date_utc is the first independent MQTT observation.

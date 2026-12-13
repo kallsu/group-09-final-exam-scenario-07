@@ -1,0 +1,287 @@
+student_id: '6704864012'
+entries:
+- id: AI-01-PLAN
+  date_utc: '2026-12-09T16:57:49Z'
+  task_ref: Work split and PR plan (D-001 to D-006)
+  tool: Claude Code
+  model: claude-opus-5-5
+  purpose: Split the scenario between five people so that everyone can explain every part.
+  prompt_excerpt: '"can you read the scenario and see how we can split up the tasks between 5 members
+    [...] imagine everybody more of as the solution architect or the orchestrator instead of pure
+    software dev". On 2026-12-12 at 07:15 UTC: "i need every pr# planned out just like this example.
+    with the mermaid flow chart just like this".'
+  response_excerpt: 'Summary: a split by the course workstreams W1 to W6 with two integrators, each
+    workstream reviewed by the next one in the data flow. Later, a numbered list of every PR with
+    owner, reviewer, dependencies and status, and a Mermaid flowchart.'
+  decision: adapted
+  reason: Juji found the first plan too vague and asked for every PR to be mapped out, with a Mermaid
+    chart, because that is easier to follow and trace. Juji also chose that PRs should be as detailed
+    as possible, so that everyone knows more or less everything.
+  output_used: The work split, the review order and DEVELOPMENT-TIMELINE.md. Claude Code wrote the
+    text. Juji and Timila made the initial decisions in DECISIONS.md.
+  verification_method: Juji read the plan. Claude Code compared the PR table with the flowchart and
+    the list of cases.
+  verification_result: All 17 cases had an owner and a PR, and the table and flowchart matched. The
+    flowchart was not test-rendered at that time.
+  evidence_refs:
+  - DECISIONS.md
+  - DEVELOPMENT-TIMELINE.md
+  limitations: A plan shows intent, not finished work. Some reviews were later done by someone other
+    than the planned reviewer.
+- id: AI-02-DEVICES
+  date_utc: '2026-12-11T09:03:15Z'
+  task_ref: 'D-011 (Phase 0 contract, PR #1)'
+  tool: Claude Code
+  model: claude-opus-5-5
+  purpose: Decide what happens to the Lesson 11 smart-home devices.
+  prompt_excerpt: 'Answer to a question from Claude Code: "we have to change to our scenario specific
+    sensors and actuator".'
+  response_excerpt: Claude Code recommended "Keep, add S07 alongside". The other option was "Remove
+    baseline, S07 only".
+  decision: rejected
+  reason: Juji rejected the recommendation and chose to replace the devices. The scenario has its
+    own devices, and leaving the old ones in use could confuse teammates and their agents later.
+  output_used: 'Decision D-011: SHOP-01 with four sensors and four actuators. Claude Code wrote the
+    decision text. The device code was written in later PRs by the workstream owners.'
+  verification_method: Juji ran C20 on the finished system. Claude Code searched the repository for
+    old device code while preparing this record.
+  verification_result: The C20 reading came from SHOP-01 and matched at every stage. The search showed
+    that the old device files and 28 old registry entries are still in the code.
+  evidence_refs:
+  - DECISIONS.md
+  - devices/shop_sensor.py
+  - devices/shop_actuator.py
+  - configurations/device_registry.py
+  limitations: The replacement is not complete in the code. Only SHOP-01 sensors run, but the gateway,
+    the backend and the environment service still load the old device list, and the old device files
+    remain.
+- id: AI-03-TRACKING
+  date_utc: '2026-12-11T18:15:31Z'
+  task_ref: Project tracking
+  tool: Claude Code
+  model: claude-opus-5-5
+  purpose: Find a simple way to see the progress and what can be worked on next.
+  prompt_excerpt: '"i need a way to track project progress. whats the simplest way for this project."
+    Later, at 18:45 UTC: "just make an md file with table of task order and use that to keep track."'
+  response_excerpt: 'Summary: Claude Code recommended a GitHub Projects board and set it up.'
+  decision: rejected
+  reason: The board was not efficient for checking which PR could be worked on. The Markdown file
+    worked better because it maps the dependencies between PRs.
+  output_used: The board was deleted. DEVELOPMENT-TIMELINE.md replaced it and was later shared with
+    the team in the repository. Claude Code writes and updates the file.
+  verification_method: Juji used the file to decide what came next. Claude Code compared it with
+    GitHub before each update.
+  verification_result: On 2026-12-12 the file showed 23 of 24 planned PRs merged, which matched GitHub.
+  evidence_refs:
+  - DEVELOPMENT-TIMELINE.md
+  limitations: The file is updated by hand, so it can be out of date between updates.
+- id: AI-04-SECRETS-CLI
+  date_utc: '2026-12-11T18:51:17Z'
+  task_ref: 'D-014b, D-501, D-502 / PR #8'
+  tool: Claude Code
+  model: claude-opus-5-5
+  purpose: 'Build the W5/6 foundation: generated secrets, a run ID, and the s07 command-line tool.'
+  prompt_excerpt: '"do my part". Earlier, at 09:03 UTC, about the demo passwords and tokens: "we
+    can modify/remove/repair its ok".'
+  response_excerpt: 'Summary: a plan and then the code for a one-shot setup service that generates
+    the database password, operator token and run ID, and a CLI with inject and reset.'
+  decision: adapted
+  reason: Claude Code had first recommended keeping the course demo credentials with a label and
+    asking the professor. Juji chose to replace them, so no password is committed to the repository.
+  output_used: 'Implementation generated by Claude Code: the secrets-init service, the entrypoint
+    wrapper, tools/s07 and their tests.'
+  verification_method: Claude Code ran the test suite on Python 3.12 and a live stack with clean
+    volumes. Juji read the results. BMK approved the PR.
+  verification_result: '154 tests run, 3 failures, 15 skipped. The 3 failures were the same on main
+    and came from the roster tests (fixed in AI-06-TESTS-CI). Live: C02 gave one raw and one typed
+    row, a second C02 gave no extra row, and reset deleted only the rows of the current run.'
+  evidence_refs:
+  - DECISIONS.md
+  - compose.yaml
+  - tools/s07/cli.py
+  - tests/test_s07_cli.py
+  limitations: The operator token could not be tested with a real command at that time.
+- id: AI-05-RULE-FIXTURES
+  date_utc: '2026-12-12T07:05:53Z'
+  task_ref: 'D-503 / PR #17'
+  tool: Claude Code
+  model: claude-opus-5-5
+  purpose: Make the rule fixtures X06, X07 and X08 usable in the pipeline, although they have a different
+    format from normal readings.
+  prompt_excerpt: '"they both agreed, build the adapter" (Timila for W2 and Earn for W3).'
+  response_excerpt: 'Summary: the s07 CLI converts the three fixtures to the normal telemetry format,
+    and stops if the limit in a fixture differs from our rule.'
+  decision: adopted
+  reason: Timila, Earn and Juji each consulted their own AI and made their own informed decision.
+    All three agreed on converting in the CLI.
+  output_used: Implementation and six tests generated by Claude Code.
+  verification_method: Claude Code ran the test suite and injected the fixtures on a live stack.
+    Juji read the results.
+  verification_result: 160 tests run, 3 failures (the same roster tests as on main), 15 skipped.
+    X06 was stored. X07 and X08 were converted and then waited for the W3 rules. With the rule code
+    Earn had pushed, X07 was stored as 450 g, low_stock.
+  evidence_refs:
+  - DECISIONS.md
+  - tools/s07/cli.py
+  - tests/test_s07_cli.py
+  limitations: X08 could not be checked in this PR, because the rule for customer counts did not
+    exist yet.
+- id: AI-06-TESTS-CI
+  date_utc: '2026-12-12T07:39:14Z'
+  task_ref: 'D-016, D-505 / PR #19 and PR #29'
+  tool: Claude Code
+  model: claude-opus-5-5
+  purpose: Fix the failing roster tests, move the images to Python 3.14, and point the CI runtime
+    probes at SHOP-01.
+  prompt_excerpt: 'Summary, not a quotation: Juji asked for planned PR 12 and later planned PR 19
+    to be built.'
+  response_excerpt: 'Summary: the roster tests mixed our real group.yml with the example evidence
+    of a made-up student. The CI probes still looked for a Lesson 11 temperature sensor.'
+  decision: adopted
+  reason: The cause was in the tests, not in our roster. The CI probes have to test our own scenario.
+  output_used: Test, image and probe changes generated by Claude Code.
+  verification_method: 'Claude Code ran the suite on Python 3.12 and the CI runtime step locally.
+    Juji read the results. BMK approved PR #19 on GitHub after it was merged.'
+  verification_result: 'PR #19: 172 tests run, 0 failures, 23 skipped. PR #29: 192 run, 0 failures,
+    22 skipped. The runtime step passed only together with the read API from W4, which was not merged
+    yet.'
+  evidence_refs:
+  - DECISIONS.md
+  - tests/test_submission_contract.py
+  - tools/project.py
+  - tests/test_project_probes.py
+  limitations: 'PR #29 has no review on GitHub. The runtime step was run locally, not on the GitHub
+    runner.'
+- id: AI-07-OBSERVER
+  date_utc: '2026-12-12T09:20:01Z'
+  task_ref: 'D-504 / C20 / PR #27'
+  tool: Claude Code
+  model: claude-opus-5-5
+  purpose: Build an independent MQTT observer, and find out why the public broker test.mosquitto.org
+    did not work.
+  prompt_excerpt: 'Summary of the build request, then a quotation from 15:32 UTC: "did it fail because
+    Port 8884 requires clients to provide a certificate to authenticate their connection."'
+  response_excerpt: 'Summary: Claude Code built the s07 observe command. It suggested a hotspot to
+    rule out the network, and answered that only port 8884 needs a certificate, while our project
+    uses port 1883.'
+  decision: adapted
+  reason: 'The observer was used as built. For the broker, Juji did not rely on the AI alone: Juji
+    switched to a phone hotspot, read the website of the broker and asked about the certificate,
+    turned off Tailscale, and asked two other groups, who had the same problem. Juji then decided
+    to skip the public-broker test.'
+  output_used: tools/s07/observe.py and its tests, generated by Claude Code.
+  verification_method: Claude Code ran the suite and a live stack on the local broker. Juji later
+    used the command for C20.
+  verification_result: 178 tests run, 0 failures, 22 skipped. Locally, 20 messages were recorded
+    and no token was shown. On the hotspot the public broker still failed while another public broker
+    worked. In the C20 run by Juji, the observer showed 450 g for s07-trace-01.
+  evidence_refs:
+  - tools/s07/observe.py
+  - tests/test_s07_observe.py
+  - README.md
+  - compose.external.yaml
+  limitations: 'The public-broker path is not verified. The broker was most likely down, but this
+    is not proven: in the evening other public brokers were also slow from the same PC. The PR has
+    no review on GitHub.'
+- id: AI-08-README
+  date_utc: '2026-12-12T12:28:42Z'
+  task_ref: 'README and F-01 to F-04 runbook / PR #32'
+  tool: Claude Code
+  model: claude-opus-5-5
+  purpose: Write a README that lets someone start the system from nothing, run the cases and recover
+    from the four failures.
+  prompt_excerpt: 'Summary, not a quotation: Juji asked for planned PR 22, the README, to be built.'
+  response_excerpt: 'Summary: a new README with clean start, case commands and the failure runbook.
+    After the build error reported by Timila, Claude Code proposed separate image names for the simulator
+    services.'
+  decision: adapted
+  reason: When Timila followed the README with Codex, the first build failed with an error. The README
+    alone was not enough, so the compose file was fixed as well.
+  output_used: README.md, the image-name change in compose.yaml and a contract test, all generated
+    by Claude Code.
+  verification_method: Claude Code ran clean builds, the README commands and the suite. Timila followed
+    the README with Codex on another computer.
+  verification_result: Five clean builds in a row worked and 47 of 47 README checks passed. 217 tests
+    run, 0 failures, 2 skipped. Timila reported a clean build that worked on the first try and approved
+    the PR.
+  evidence_refs:
+  - README.md
+  - compose.yaml
+  - tests/test_stack_contract.py
+  limitations: Claude Code could not reproduce the build error, so the cause comes from reading the
+    configuration. README section 9, the public broker, is not tested.
+- id: AI-09-REVIEWS
+  date_utc: '2026-12-12T13:27:22Z'
+  task_ref: 'Review of PR #33, #35 and #36; fix in PR #34'
+  tool: Claude Code
+  model: claude-opus-5-5
+  purpose: Test the pull requests from W4 before merging.
+  prompt_excerpt: 'Summary, not a quotation: Juji set up Claude Code to test pull requests automatically
+    and report the result.'
+  response_excerpt: 'Summary: for PR #33 the report came after the merge. It said the product information
+    was missing and a trace filter was incomplete. For PR #35 and PR #36 Claude Code reported that
+    the tested functions worked.'
+  decision: adapted
+  reason: 'Juji merged PR #33 before reading the review, because usually nothing is wrong. The missing
+    parts were added in PR #34 instead of reverting the work of Raymond. After that, Juji read the
+    report before approving PR #35 and PR #36.'
+  output_used: 'The test reports, and the fix in PR #34, which Claude Code generated. Raymond approved
+    PR #34. Raymond is the author of PR #33, #35 and #36.'
+  verification_method: Claude Code ran the suite and opened the dashboard at 390 px on a separate
+    stack. Juji read the reports and did not repeat these tests.
+  verification_result: 'PR #34: 213 tests run, 0 failures, 25 skipped. PR #36: 213 run, 0 failures,
+    25 skipped, and the outage case F-04 worked at 390 px.'
+  evidence_refs:
+  - frontend-web/scripts/products.js
+  - frontend-web/scripts/telemetry.js
+  - backend-api/app/routes/telemetry_routes.py
+  - tests/test_frontend_smoke.mjs
+  limitations: The approvals by Juji rest on the test reports of the AI, not on reading every line
+    of code.
+- id: AI-10-TOKEN-LOG
+  date_utc: '2026-12-12T15:00:40Z'
+  task_ref: 'US-02 / C05 / issue #15 / PR #37'
+  tool: Claude Code
+  model: claude-sonnet-5-5 (fix), claude-opus-5-5 (tests)
+  purpose: Make sure that a feature token never appears in a log when collection is not allowed.
+  prompt_excerpt: 'Summary, not a quotation: Juji asked Claude Code to check issue #15, which BMK
+    had opened.'
+  response_excerpt: 'Summary: the gateway logged the whole payload of an invalid sensor message,
+    which could include a token. The fix logs only the topic.'
+  decision: adopted
+  reason: A token in a log breaks the privacy rule of the scenario, even if the database is clean.
+  output_used: The change in gateway/gateway.py and a new test. Claude Sonnet 5.5 generated the fix;
+    Claude Opus 5.5 ran the full tests.
+  verification_method: Claude Code ran the new test on the old and the new code, the suite, and X05
+    on a live stack after closing the shutter. Timila reviewed and approved the PR.
+  verification_result: The new test failed on the old code and passed on the new code. 214 tests
+    run, 0 failures, 25 skipped. X05 was suppressed, with no raw, telemetry or token row, and the
+    token was in no log.
+  evidence_refs:
+  - gateway/gateway.py
+  - tests/test_w1_shop_telemetry.py
+  limitations: Checked with synthetic tokens only.
+- id: AI-11-C30
+  date_utc: '2026-12-12T16:38:04Z'
+  task_ref: US-07 / C30
+  tool: Claude Code
+  model: claude-opus-5-5
+  purpose: Prepare the stopwatch test that compares a manual log with the dashboard.
+  prompt_excerpt: '"i dont have a printer" and "wait actually i can do it do it now. tell me what
+    i need".'
+  response_excerpt: 'Summary: Claude Code first made a five-page sheet to print, for two operators.
+    It then made a page with the same log and a stopwatch on the screen.'
+  decision: adapted
+  reason: Juji replaced the printed sheet with the on-screen version, because it was faster and needed
+    no printer.
+  output_used: The on-screen test page and the calculation in evidence/cost-benefit.yml, generated
+    by Claude Code. The times were measured by Juji.
+  verification_method: Juji did one practice run and one timed run with each method. Claude Code
+    checked that the times did not overlap and calculated the difference.
+  verification_result: Manual log 14.9 s, dashboard 18.5 s, so the dashboard was 3.6 s slower. Both
+    answers were correct.
+  evidence_refs:
+  - evidence/cost-benefit.yml
+  - fixtures/scenario-cases.yml
+  limitations: One person, one timed run per method, and a short log. The same person had already
+    seen the values in the practice run.

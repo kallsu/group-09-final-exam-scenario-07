@@ -1,0 +1,132 @@
+student_id: '6704860017'
+entries:
+- id: AI-EVIDENCE-DRAFT-2026-12-12
+  date_utc: '2026-12-12T19:20:21Z'
+  task_ref: Final evidence preparation / F-01, US-02 and US-05
+  tool: Codex desktop
+  purpose: Prepare a retrospective AI-use record for Codex-assisted W1 design, implementation,
+    review, and final F-01 evidence.
+  prompt_excerpt: 'Summary, not a quotation: BMK asked Codex to use prior project
+    records to finish BMK F-01, the AI-use file and reflection, and provide US-02/US-05
+    drafts.'
+  response_excerpt: 'Summary: Codex reviewed BMK-attributed interface decisions in
+    issues #12 and #13, BMK''s PR #19 review, and the SHOP-01 telemetry/gateway changes
+    in PR #23 and actuator/state-report changes in PR #25. Their records cover event_id
+    and command_event_id decisions, testing and review. Codex prepared attributable
+    evidence, separating teammate reports from BMK observations.'
+  decision: adapted
+  reason: BMK used AI-generated implementation and test changes, then incorporated
+    requested review fixes. This retrospective uses the merged PR records and current
+    task history rather than inventing quotations or model details.
+  output_used: 'AI-assisted W1 implementation recorded in PRs #23 and #25; BMK''s
+    issue #12/#13 interface decisions and PR #19 review; current F-01, AI-use and
+    reflection drafts. US-02/US-05 wording was provided for Juji''s group-answer assembly;
+    group-answer.yml was not edited.'
+  verification_method: 'Compared issue #12/#13 comments, PR #19 review and PR #23/#25
+    records, issue #15, DEVELOPMENT-TIMELINE.md section 12, AI-EVIDENCE.md, SCENARIO.md,
+    README.md, F-01 fixture, ingestion implementation, tests, and schemas. Ran the
+    25-test broker pipeline suite in the cached Python 3.14.7 project image and built
+    the local Compose stack after dependencies became available.'
+  verification_result: 'PR #23 reports 164 tests run with 22 skipped; PR #25 reports
+    171 run with 22 skipped plus live MQTT/SQL checks. In this evidence task, all
+    25 broker pipeline tests passed, including the duplicate-worker test; this was
+    Codex-run unit verification, not a BMK personal test. The project check could
+    not complete because evidence/group-answer.yml was missing. Python 3.12 was unavailable;
+    the live Compose stack ran on Python 3.14.7.'
+  evidence_refs:
+  - DEVELOPMENT-TIMELINE.md
+  - SCENARIO.md
+  - fixtures/scenario-cases.yml
+  - ingestion/worker.py
+  - tests/test_broker_pipeline.py
+  - README.md
+  limitations: 'This is a retrospective summary written during the current evidence-preparation
+    interaction. Exact historical prompt transcripts, model names and AI-session timestamps
+    for PRs #23 and #25 are unavailable in attributable records. PR-reported and Codex-run
+    checks are not BMK personal test results.'
+- id: AI-F01-LIVE-20261212
+  date_utc: '2026-12-12T19:43:39Z'
+  task_ref: F-01 / S07-X23 / team-tasks.md
+  tool: Codex desktop
+  purpose: Run F-01 twice on the shared evidence-branch build and verify MQTT, raw,
+    typed SQL and duplicate trace results.
+  prompt_excerpt: 'Summary, not a quotation: BMK authorized Codex to follow team-tasks.md,
+    start the stack, run X23 twice, reset, repeat, and complete the F-01 evidence.'
+  response_excerpt: 'Summary: Codex built the local Compose stack, applied the documented
+    additive C09 migration because the existing volume lacked feature_tokens, then
+    observed two QoS 1 messages for the same event ID and one raw/typed effect with
+    a raw_duplicate trace on both runs.'
+  decision: adopted
+  reason: The X23 repeat and run-scoped reset followed README section 8. The migration
+    was necessary because reset initially stopped at the missing feature_tokens table;
+    it created the absent table and updated the older trace-stage constraint without
+    deleting the volume.
+  output_used: Completed F-01 entry in evidence/debugging.yml with run ID, UTC times,
+    observed MQTT/SQL/trace output, diagnosis, and rerun result.
+  verification_method: docker compose up --build --wait; s07 run-id; run-scoped reset;
+    independent s07 observe filtered to s07-failure-01; inject X23 --repeat 2; query
+    raw_events, telemetry_events and ingestion_trace_events; reset and repeat.
+  verification_result: Run s07-26af997834aa5098 on commit 9baac28. Both runs emitted
+    two messages at QoS 1. Each produced one raw row and one typed row with 450 g
+    and low_stock, plus one raw_duplicate/duplicate trace. The between-run reset left
+    no rows for the event. The run was executed by Codex under BMK's delegation, not
+    personally operated by BMK.
+  evidence_refs:
+  - README.md
+  - fixtures/scenario-cases.yml
+  - tools/s07/cli.py
+  - ingestion/worker.py
+  - ingestion/database.py
+  - database/c09-token-retention.sql
+  - tests/test_broker_pipeline.py
+  limitations: This was a live local-stack test on Python 3.14.7, not a Python 3.12
+    run. Codex also used the dashboard Event lookup, which showed 450 g LOW_STOCK.
+    BMK delegated the checks and did not personally operate them.
+- id: AI-STORIES-LIVE-20261212
+  date_utc: '2026-12-12T19:49:00Z'
+  task_ref: 'US-02 / C01, C05; US-05 / C22; issue #38'
+  tool: Codex desktop
+  purpose: Run BMK-assigned live acceptance checks for shutter/token suppression and
+    correlated actuator state reporting, then prepare the two required story comments.
+  prompt_excerpt: 'Summary, not a quotation: BMK authorized Codex to complete the
+    remaining evidence tasks from team-tasks.md, including live checks, evidence records
+    and issue #38 comments.'
+  response_excerpt: 'Summary: Codex used the local Compose stack and run s07-26af997834aa5098
+    on commit 9baac28. X01 and X05 each produced token_suppressed traces and no raw
+    or typed telemetry row. A close-shutter command produced a separate state report
+    whose command_event_id matched the command; a fresh repeated command later showed
+    closed (fresh) through the dashboard API.'
+  decision: adopted
+  reason: The results were taken from the live API, PostgreSQL queries and ingestion
+    logs. No actual feature token value or operator credential is included in the
+    public evidence.
+  output_used: 'Drafted US-02 (C01/C05) and US-05 (C22) comments for issue #38. No
+    story files or group-answer.yml were edited.'
+  verification_method: Queried the live run ID, submitted C01/C05 fixtures, inspected
+    ingestion traces and raw/typed SQL rows, inspected gateway logs for token disclosure,
+    sent close-shutter command s07-command-evidence-02, and read /api/v1/actuators
+    through the dashboard API.
+  verification_result: C01 event s07-event-01 at 2026-12-12T19:49:00.832359Z and C05
+    event s07-rule-05 at 19:49:02.190912Z each had mqtt_received, message_validated
+    and token_suppressed/suppressed trace stages; neither had a raw_events nor telemetry_events
+    row, and dashboard telemetry lookup returned no item. C22 command s07-command-evidence-02
+    was accepted at 19:55:42.302691Z; report 9a04f4e8-977b-4521-87cf-f44515965719
+    arrived at 19:55:42.345343Z, reported closed, and quoted the matching command_event_id.
+    Dashboard API showed closed (fresh). The command ID had no raw or typed telemetry
+    row, as expected for an actuator command. Codex ran these checks under BMK authorization;
+    BMK did not personally operate the checks.
+  evidence_refs:
+  - README.md
+  - backend-api/README.md
+  - fixtures/scenario-cases.yml
+  - actuators/main.py
+  - gateway/gateway.py
+  - ingestion/worker.py
+  - database/init.sql
+  - backend-api/app/routes/actuator_routes.py
+  - backend-api/app/services/actuator_service.py
+  limitations: Local Compose run on Python 3.14.7, not Python 3.12. The service trace,
+    SQL and dashboard API were checked; no external/public deployment was tested.
+    BMK did not personally run or independently check these observations. C05 had
+    no separate fresh dashboard actuator snapshot; its telemetry lookup returned no
+    item.

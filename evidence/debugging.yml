@@ -1,0 +1,132 @@
+# F-01 through F-04 are populated from the assigned owners' records.
+# Preserve ownership and stated verification limits; pull before editing.
+cases:
+- id: F-01
+  student_id: '6704860017'
+  trigger: 'S07-X23: Publish the same event ID twice.'
+  observed: 'Codex ran the live case for BMK on commit 9baac28; BMK delegated the task and did not personally operate the observer. Run s07-26af997834aa5098. First injection at 2026-12-12T19:43:39Z: independent MQTT observer saw two QoS 1 messages for s07-failure-01 at 19:43:44.639Z on the scoped SHOP-01 topic. PostgreSQL showed one raw row and one typed row (450 g, low_stock); trace showed one raw_inserted/database_inserted path and one raw_duplicate/duplicate. The dashboard Event lookup showed 450 g LOW_STOCK. After reset at 19:44:29Z, the event had no raw, typed or trace rows. The second injection at 19:44:37Z produced the same two MQTT messages at 19:44:41.774Z and 19:44:41.775Z, one raw row, one typed row and the same duplicate trace.'
+  diagnosis: 'X23 deliberately republishes the same event_id in the same run. The raw store accepts the first message; the worker recognizes the second as raw_duplicate and skips the duplicate write/effect. This leaves one 450 g low_stock row while the trace preserves that the duplicate arrived.'
+  rerun_outcome: 'After the run-scoped reset, the repeated X23 produced the same MQTT, raw, typed and trace outcome for the same run and event ID. The reset removed this run''s rows only. Codex executed the check under BMK''s direction; BMK did not personally operate the observer.'
+  evidence_refs:
+  - fixtures/scenario-cases.yml
+  - ingestion/worker.py
+  - ingestion/database.py
+  - tests/test_broker_pipeline.py
+  - README.md
+- id: F-02
+  student_id: '6704864019'
+  trigger: Reset synthetic run, s07 fault arm, then inject X24; one real typed INSERT NotNullViolation
+    for s07-failure-02.
+  observed: 'Agent-executed checks under Timila''s authorization, reviewed and confirmed by her:
+    Independent MQTT observer captured source at 2026-12-12T07:16:56.614315+00:00. SQL: failed ID
+    raw=1 typed=0; consumed marker and sanitized database_write_failed trace. In the later README
+    review on 039a53e, the same F-02 sequence was repeated twice with resets: failed raw/typed=1/0,
+    fault consumed; fresh raw/typed=1/1.'
+  diagnosis: Raw committed before rule/typed write. Deliberately NULL typed status violates NOT NULL;
+    separate fault-consumption transaction prevents rearming after rollback. This is the mechanism
+    documented in D-202; a fixture field alone does not arm the fault.
+  rerun_outcome: 'Restore and duplicate left failed ID missed (1/0). X24 --recovery used s07-failure-02-fresh
+    and fixture fresh timestamp, raw=1 typed=1, 450 g low_stock=true. Reset verified both IDs absent.
+    Other-run and concurrency checks passed in PostgreSQL tests. Verification scope: initial local
+    MQTT/subscriber/worker/PostgreSQL, then disposable Compose with cached dependency images/current
+    source because Docker Hub DNS failed. The later repetitions are not proof that the literal clean
+    build passed at that stage. External MQTT and a personal manual rerun by Timila are not claimed.'
+  evidence_refs:
+  - DECISIONS.md
+  - ingestion/database.py
+  - database/init.sql
+  - database/c24-write-faults.sql
+  - tools/s07/cli.py
+  - tests/test_ingestion_faults.py
+  - fixtures/scenario-cases.yml
+  - README.md
+- id: F-03
+  student_id: '6704860014'
+  trigger: >-
+    Codex started a fresh disposable local Compose stack at commit bf0a446087d91c8de0e324b94cd3608f46b87347.
+    It ran s07 reset --yes for run s07-526b407900e8d5a9, checked that X25 had
+    zero raw, typed and trace rows, then injected X25 with the CLI. X25 sent
+    shelf_weight as the string "bad" for source event s07-failure-03.
+  observed: >-
+    Codex ran the live check. At 2026-12-12T20:36:36.749Z an independent MQTT
+    client observed s07-failure-03 at QoS 1 on the scoped SHOP-01 telemetry
+    topic. PostgreSQL returned raw=0 and typed=0 for that event in the run.
+    The only trace stages were mqtt_received and message_rejected, with
+    reason "shelf_weight requires a finite number". The filtered trace API
+    via the frontend proxy returned HTTP 200 and one matching rejection.
+  diagnosis: >-
+    Timila’s shared D-200 validator rejected the string during subscriber
+    validation, before queueing or telemetry writes. The live trace stopped
+    at message_rejected with no queue or worker stages. The earlier isolated
+    PostgreSQL test, whose results Earn reviewed, also checked the empty
+    queue directly.
+  rerun_outcome: >-
+    Codex ran s07 reset --yes again. It deleted both trace rows for X25,
+    and the raw, typed and trace counts for the event were 0/0/0 before
+    reinjection. At 2026-12-12T20:36:39.013Z the independent MQTT client observed the
+    same event ID in the same run. PostgreSQL again returned raw=0 and
+    typed=0, the same two trace stages and rejection reason, and the filtered
+    API returned HTTP 200. Both attempts used the disposable local broker.
+    No manual browser or public-broker check is claimed.
+  evidence_refs:
+  - fixtures/scenario-cases.yml
+  - DECISIONS.md
+  - ingestion/event_transformer.py
+  - ingestion/subscriber.py
+  - tools/s07/cli.py
+  - tools/s07/observe.py
+  - tests/test_ingestion_database.py
+  - README.md
+- id: F-04
+  student_id: '6804860002'
+  trigger: 'S07-X26: Inject the event, stop PostgreSQL, check the read failure, then restore and read the same event.'
+  observed: >-
+    Personally executed by Raymond Po with AI guidance on
+    2026-12-13 UTC using commit
+    f4c54efd1ee6fd6f5584ee26641b7bb4db3f4aec
+    and run ID s07-b97b1a7be7a0c125.
+    After resetting, both raw_events and telemetry_events
+    returned zero rows for s07-failure-04.
+    X26 was injected at 05:10:31 UTC.
+    The API returned HTTP 200 with one matching event,
+    shelf weight 450 g and status low_stock.
+    After stopping PostgreSQL, the API returned HTTP 503
+    at 05:12:21 UTC with the message
+    "Telemetry data is temporarily unavailable."
+    The dashboard displayed a temporary service unavailable
+    message, Reading unavailable on all three reading cards,
+    and an HTTP 503 event lookup error.
+    No internal database details were displayed in the
+    checked API response or dashboard messages.
+  diagnosis: >-
+    Stopping PostgreSQL prevented the backend from reading
+    stored telemetry. The API returned HTTP 503 to indicate
+    temporary service unavailability rather than exposing
+    internal database error details. The dashboard cleared
+    unavailable readings instead of presenting potentially
+    misleading stale values and continued automatic refresh.
+  rerun_outcome: >-
+    PostgreSQL was restored and the API returned HTTP 200
+    at 05:12:48 UTC. The original event was recovered
+    without reinjection, retaining received_at
+    2026-12-13T05:10:31.627294+00:00.
+    The dashboard event lookup recovered successfully.
+    After another reset, both database queries again
+    returned zero matching rows. X26 was injected at
+    05:14:33 UTC under the same run ID.
+    The API returned HTTP 200 before the outage and
+    HTTP 503 at 05:15:03 UTC after PostgreSQL was stopped.
+    The dashboard displayed the expected unavailable
+    messages again. After restoring PostgreSQL, HTTP 200
+    was returned at 05:16:24 UTC with the same event,
+    450 g, low_stock and unchanged received_at
+    2026-12-13T05:14:33.760802+00:00.
+    Dashboard recovery was personally confirmed by Raymond.
+    Both outage and recovery runs passed.
+    Independent MQTT subscriber observation was not performed.
+  evidence_refs:
+    - README.md
+    - fixtures/scenario-cases.yml
+    - frontend-web/scripts/http.js
+    - frontend-web/scripts/telemetry.js
+    - tests/test_frontend_smoke.mjs

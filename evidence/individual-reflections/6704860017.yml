@@ -1,0 +1,43 @@
+student_id: '6704860017'
+reflections:
+- topic: My W1 contribution and interface decisions
+  reflection: 'I contributed to W1 through interface design, implementation and review.
+    In issue #12 I proposed the private-to-public telemetry shape, with the gateway
+    adding the runtime run_id, and asked whether SHOP-01 could use a static allowlist
+    without the old registration step. I agreed with command_event_id because it names
+    the source command event_id in the spec; Raymond confirmed that only the backend
+    checks operator scope. In issue #13 I defined the shutter/token acceptance case
+    and noted that shutter state needs a reset separate from SQL rows. PR #23 added
+    SHOP-01 telemetry and gateway relay; PR #25 added SHOP-01 actuators and correlated
+    state reports. Codex generated implementation and test changes; I directed requested
+    changes and Timila reviewed the PRs. I also reviewed and approved PR #19, noting
+    a psycopg version-range mismatch. I did not personally write every line.'
+  evidence_refs:
+  - README.md
+  - SCENARIO.md
+  - DECISIONS.md
+  - gateway/gateway.py
+  - actuators/main.py
+  - devices/shop_actuator.py
+- topic: What I understand about tracing, commands and evidence
+  reflection: 'My explanation for the viva: a device event_id identifies the source
+    reading, so the gateway preserves it while adding the run scope. A command_event_id
+    lets a separate device state report point back to the accepted command. A duplicate
+    event remains visible as a duplicate trace but should not create a second data
+    effect. Closing the shutter prevents the next synthetic feature token from being
+    collected; resetting SQL alone cannot reopen a shutter because its state lives
+    in the simulated device/environment. Timila reported the F-01 reruns and PR #25
+    live checks; Juji reported the live shutter/reset check in issue #13. Codex ran
+    my delegated F-01 and C01/C05/C22 evidence checks; I did not personally operate
+    those checks. The 25-test broker suite in this evidence task was also run by Codex,
+    not by me.'
+  evidence_refs:
+  - fixtures/scenario-cases.yml
+  - ingestion/worker.py
+  - README.md
+  - evidence/debugging.yml
+ai_entry_ids:
+- AI-EVIDENCE-DRAFT-2026-12-12
+- AI-F01-LIVE-20261212
+- AI-STORIES-LIVE-20261212
+integrity_confirmation: true
