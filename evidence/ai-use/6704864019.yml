@@ -1,5 +1,4 @@
-# Reviewed and confirmed by Timila in chat; PR 08/09 identifiers clarified as GitHub #21/#22.
-# Historical entries retain their original stage-specific limitations. No commit or push yet.
+# Timila confirmed her personal account; ongoing tool checks remain attributed to Codex.
 student_id: '6704864019'
 entries:
 - id: AI-C02
@@ -12,9 +11,10 @@ entries:
   response_excerpt: Preserve fixture identities and P-01 as a string; commit sanitized raw before
     typed persistence; trace duplicates without replay.
   decision: adapted
-  reason: 'Timila approved the C02 plan. Implementation follows Earn''s issue #3 schema agreement.
-    This entry and the final code await Timila review.'
-  output_used: Local C02 code, tests, D-201 and README instructions; no commit, push or PR.
+  reason: 'Timila approved the C02 plan and reviewed the evidence. The implementation followed Earn''s
+    issue #3 schema agreement and merged as GitHub PR #5.'
+  output_used: 'C02 validator, raw/typed persistence, tests, D-201 and documentation, merged in GitHub
+    PR #5.'
   verification_method: Python 3.12 compilation, fixture-backed broker/ingestion and shutdown tests,
     transaction mocks, real isolated Postgres tests including concurrent duplicates; full native
     Python 3.12 suite; frontend tests; tools/project.py check; git diff --check.
@@ -34,10 +34,10 @@ entries:
   - tests/test_ingestion_database.py
   - DECISIONS.md
   - README.md
-  limitations: No independent live MQTT observation, dashboard/control verification or full X24 one-shot
-    fault demonstration. Numeric ingestion, token retention, secret-file integration, CLI/reset,
-    legacy API/probe updates and existing-volume migration remain follow-ups. Local Python 3.12 dependencies
-    were prepared via Docker wheel downloads after host PyPI DNS failed.
+  limitations: 'Scope of the original C02 verification: no independent live MQTT, dashboard/control
+    or complete X24 fault demonstration. Numeric handling, token policy, secret-file/CLI integration
+    and API/probes were later completed in subsequent team PRs. Host dependencies were prepared through
+    Docker wheel downloads after PyPI DNS failed. Later verification is recorded in AI-FINAL-REVIEW-SUMMARY.'
 - id: AI-C21
   date_utc: '2026-12-11T15:57:56Z'
   task_ref: 'US-06 / C21 / issue #3 / w2/c21-numeric-validation'
@@ -45,14 +45,14 @@ entries:
   purpose: Implement D-200 numeric rejection before storage and verify X21/X25
   prompt_excerpt: 'If PR #5 is merged, branch from updated main, implement approved C21 plan and
     test; do not push or open a PR.'
-  response_excerpt: 'PR #5 merged at ed9fb73; finite JSON numbers pass validation, invalid numeric
-    values reject before queueing or raw/typed inserts; W3 numeric processing remains pending.'
+  response_excerpt: 'Summary of the original response: C02 merge was verified, finite JSON numbers
+    passed validation and invalid values were rejected before queueing/storage. W3 processing was
+    a separate handoff at that stage and was subsequently integrated.'
   decision: adapted
-  reason: Timila approved the C21 plan, conditional on C02 merge. Merge was verified through GitHub
-    API; implementation follows Earn's accepted D-200 ownership agreement. Final code and this entry
-    await Timila review.
-  output_used: Local numeric validator, exact-fixture rejection/positive tests, real Postgres rejection
-    tests, accepted D-200 and README instructions. No C21 commit, push or PR.
+  reason: 'Timila approved the C21 plan after C02 merged and reviewed the evidence. The shared validator
+    follows Earn''s D-200 ownership agreement; GitHub PR #6 merged.'
+  output_used: 'Numeric validator, exact-fixture positive/rejection tests, PostgreSQL rejection checks,
+    D-200 and documentation, merged in GitHub PR #6.'
   verification_method: Python 3.12.14 broker tests (18), database tests (10 including 6 real Postgres),
     shutdown tests (3), full suite, compileall, frontend tests, tools/project.py check, diff check
     and evidence schema validation.
@@ -69,10 +69,10 @@ entries:
   - fixtures/scenario-cases.yml
   - DECISIONS.md
   - README.md
-  limitations: Valid numeric transformation/persistence awaits Earn's rule function and fails explicitly
-    in the interim; no numeric data is stored as product_code. No independent live MQTT/F-03 runtime
-    demonstration, CLI/reset or full-stack readiness is claimed. Earn owns X25/F-03 verification
-    evidence; this is shared-validator coverage only.
+  limitations: The original C21 run covered shared numeric validation, not a full live F-03/browser
+    demonstration. Valid numeric processing was then waiting for W3 and failed explicitly rather
+    than being stored as product_code; that handoff is now integrated. Earn owns the later F-03 evidence
+    in debugging.yml.
 - id: AI-C24
   date_utc: '2026-12-12T07:16:56Z'
   task_ref: 'US-06 / C24 / F-02 / issue #4'
@@ -85,7 +85,7 @@ entries:
   decision: adapted
   reason: Reuse Juji shared CLI and Earn after-raw rule handoff. Preserve raw and scope fault control
     locally. Timila authorized the scope and plan; Codex generated implementation or review material
-    and ran the checks. This draft does not claim Timila manually wrote or executed those steps.
+    and ran the checks. The recorded code generation and tool-executed checks are attributed to Codex.
   output_used: D-202, fault table/upgrade, SQL writer, shared CLI extension and tests.
   verification_method: 'Codex executed the following checks under Timila''s authorization: Python
     3.12 unittest discovery with isolated PostgreSQL 18.6; separate MQTT observer with real subscriber/worker/CLI;
@@ -101,10 +101,10 @@ entries:
   - database/c24-write-faults.sql
   - tools/s07/cli.py
   - tests/test_ingestion_faults.py
-  limitations: Local MQTT and host-run ingestion components, not full Compose browser/API/actuator
-    or external broker verification. Evidence files deferred by user. Historical snapshot at the
-    recorded interaction time; later merge/final-review status is recorded separately below. Timila
-    must review this reconstructed record.
+  limitations: The original verification used local MQTT and host-run ingestion with PostgreSQL,
+    not full Compose/browser/API/actuator or public-broker verification. Later README repetitions
+    and standard clean builds are recorded separately in AI-FINAL-REVIEW-SUMMARY. Timila reviewed
+    and confirmed this record.
 - id: AI-PR08
   date_utc: '2026-12-12T07:47:08.939251Z'
   task_ref: Planned PR 08 / D-011b / w2/remove-personal-records
@@ -118,8 +118,8 @@ entries:
   decision: adapted
   reason: Existing authentication depended on personal-record tables; extraction preserves Raymond
     handoff without that dependency. Timila authorized the scope and plan; Codex generated implementation
-    or review material and ran the checks. This draft does not claim Timila manually wrote or executed
-    those steps.
+    or review material and ran the checks. The recorded code generation and tool-executed checks
+    are attributed to Codex.
   output_used: Auth core/schema, application wiring, removed personal feature, frontend/packaging
     checks, D-204 and docs.
   verification_method: 'Codex executed the following checks under Timila''s authorization: Python
@@ -135,10 +135,9 @@ entries:
   - tests/test_identity.py
   - tests/test_frontend_smoke.mjs
   - DECISIONS.md
-  limitations: Actual command authorization and generated operator provisioning remain planned PR
-    17. Evidence draft only; evidence files unchanged. Historical snapshot at the recorded interaction
-    time; later merge/final-review status is recorded separately below. Timila must review this reconstructed
-    record.
+  limitations: 'Scope of the original removal check: command authorization and generated operator
+    provisioning were not yet integrated; those subsequently merged in GitHub PR #31. Removal itself
+    merged in GitHub PR #21. Timila reviewed and confirmed this record.'
 - id: AI-PR09
   date_utc: '2026-12-12T08:00:38.354569Z'
   task_ref: Planned PR 09 / C01+C05 ingestion / w2/c05-token-suppression
@@ -150,10 +149,9 @@ entries:
     forbidden token-only messages before queue/data writes, sanitize supported ordinary readings
     before queueing.'
   decision: adapted
-  reason: Supports both source token encodings without fixture rewriting or changing Juji CLI production
-    code. Allowed-token handoff remains W3 work. Timila authorized the scope and plan; Codex generated
-    implementation or review material and ran the checks. This draft does not claim Timila manually
-    wrote or executed those steps.
+  reason: 'Support both source token encodings without rewriting course fixtures or changing Juji''s
+    CLI production code. Timila approved the plan; Codex generated implementation/tests and executed
+    checks. W3 allowed-token storage was a separate interface and later merged in GitHub PR #28.'
   output_used: Envelope/token policy, subscriber integration, trace upgrade, D-203, docs and fixture-backed
     tests.
   verification_method: 'Codex executed the following checks under Timila''s authorization: Full Python
@@ -170,10 +168,9 @@ entries:
   - tests/test_broker_pipeline.py
   - tests/test_ingestion_database.py
   - DECISIONS.md
-  limitations: Draft only, evidence files unchanged. W3 allowed-token storage/retention and W4 trace
-    API filters remain pending; no shutter, browser, full Compose or external broker claim. Historical
-    snapshot at the recorded interaction time; later merge/final-review status is recorded separately
-    below. Timila must review this reconstructed record.
+  limitations: 'Scope of the original suppression run: no shutter, browser, full Compose or public-broker
+    demonstration. W3 storage/retention and W4 trace filtering were later integrated. Suppression
+    merged as GitHub PR #22. Timila reviewed and confirmed this record.'
 - id: AI-PR17
   date_utc: '2026-12-12T12:09:44.690901Z'
   task_ref: Planned PR 17 / US-05 C22 / w2/operator-commands
@@ -187,8 +184,8 @@ entries:
   decision: adapted
   reason: Keep W1 command interfaces and existing auth schema; preserve revocation through restart
     and distinguish broker acceptance from device observation. Timila authorized the scope and plan;
-    Codex generated implementation or review material and ran the checks. This draft does not claim
-    Timila manually wrote or executed those steps.
+    Codex generated implementation or review material and ran the checks. The recorded code generation
+    and tool-executed checks are attributed to Codex.
   output_used: Backend command validation/routes/service/MQTT, generated operator provisioning, tests,
     D-205 and docs.
   verification_method: 'Codex executed the following checks under Timila''s authorization: Full Python
@@ -207,10 +204,10 @@ entries:
   - tests/test_actuator_api.py
   - tests/test_identity.py
   - DECISIONS.md
-  limitations: Draft only; evidence files unchanged. Fresh registry-backed build, frontend controls
-    and assessed external broker remain unverified. Histories are in-memory; anonymous MQTT limitation
-    remains D-014. Historical snapshot at the recorded interaction time; later merge/final-review
-    status is recorded separately below. Timila must review this reconstructed record.
+  limitations: 'The original live command check used cached dependencies because Docker Hub DNS failed.
+    It did not prove a fresh registry-backed build, frontend controls or the public broker. Later
+    standard builds and dashboard review are recorded separately. Command histories remain in memory
+    and anonymous MQTT remains a limitation. GitHub PR #31 merged; Timila reviewed this record.'
 - id: AI-PR32-REVIEW
   date_utc: '2026-12-12T13:06:11.421098Z'
   task_ref: 'Review GitHub PR #32 / planned PR 22 README / C20 and F-01-F-04'
@@ -224,8 +221,8 @@ entries:
   decision: adapted
   reason: Preserve team data and continue runtime verification despite unavailable Docker registry
     DNS. Distinguish runtime results from a clean-build pass. Timila authorized the scope and plan;
-    Codex generated implementation or review material and ran the checks. This draft does not claim
-    Timila manually wrote or executed those steps.
+    Codex generated implementation or review material and ran the checks. The recorded code generation
+    and tool-executed checks are attributed to Codex.
   output_used: PR test report and raw-versus-sanitized wording clarification; no source edits.
   verification_method: 'Codex executed the following checks under Timila''s authorization: Actual
     CLI observer/injection/reset, section 4 SQL inspections and HTTP outage/recovery; two repetitions
@@ -239,10 +236,10 @@ entries:
   - tools/s07/cli.py
   - DECISIONS.md
   - fixtures/scenario-cases.yml
-  limitations: Local review drafts; no submitted evidence files changed. Dashboard/390px, C30 and
-    public broker untested. No merge. Historical snapshot at the recorded interaction time; later
-    merge/final-review status is recorded separately below. Timila must review this reconstructed
-    record.
+  limitations: 'Scope of the first README review: cached dependency images, no browser/390 px, C30
+    or public-broker check. Later standard clean builds and dashboard checks were separate observations
+    recorded in AI-FINAL-REVIEW-SUMMARY. Timila approved GitHub PR #32 and Juji merged it. This entry
+    preserves the first run results, not a claim that all later checks happened then.'
 - id: AI-FINAL-REVIEW-SUMMARY
   date_utc: '2026-12-12T16:45:52Z'
   task_ref: 'Retrospective evidence assembly: implementation PRs #5, #6, #18, #21, #22, #31; review
@@ -251,9 +248,9 @@ entries:
   purpose: Reconcile historical AI drafts with merged contributions and subsequent review/test results.
   prompt_excerpt: 'Summary of requests: review teammates'' PRs, request fixes where needed, approve
     or merge when authorized; prepare my Timila evidence for review before pushing.'
-  response_excerpt: 'Summary: preserve historical records, verify merge status, consolidate saved
-    checks, distinguish human authorization from AI-generated code/test execution, and leave personal
-    confirmation pending.'
+  response_excerpt: 'Summary: preserve historical results, verify merge status, consolidate recorded
+    checks, distinguish human decisions from AI-generated implementation/tool execution, and obtain
+    Timila personal review and confirmation.'
   decision: adapted
   reason: Timila assigned the cases, approved implementation plans, requested explanations and authorized
     specific reviews/merges. Codex implemented substantial code, generated tests, operated tools
@@ -311,10 +308,10 @@ entries:
     code, and personally ran some final tests. She identified a concrete intervention: stopping AI
     work to review group updates before continuing. This adds her account without relabeling AI-generated
     implementation as human-written.'
-  output_used: 'Confirmed personal reflection, explicit attribution of the synchronization intervention,
-    no-other-AI-tools declaration, and approximately 12 hours accepted as an estimate. PR identifiers
-    are clarified as GitHub #11, #21, #22, #25, #32 and #37. Timila confirmed the evidence; the local
-    files remain uncommitted for final presentation before any publication.'
+  output_used: 'Confirmed reflection, attribution of the synchronization intervention, declaration
+    of no other AI tools, and approximately 12 accepted estimated hours. Planned PR 08/09 are GitHub
+    #21/#22. The evidence was published to the shared evidence branch in commit 0ccfebf; current
+    edits reconcile outdated status notes.'
   verification_method: Compare the account with this chat, repository files and GitHub issue/PR metadata.
     Validate the AI-use/reflection structures, linked AI IDs and repository references. These checks
     do not independently establish exact commands or outcomes of her manual test runs.
@@ -330,7 +327,52 @@ entries:
   - evidence/individual-reflections/6704864019.yml
   - tests/test_ingestion_faults.py
   limitations: Manual testing is Timila's self-reported contribution; exact commands, times and outcomes
-    were not supplied and are not invented. Approximately 12 hours is an accepted estimate, not a
-    timesheet. The recorded UTC time is evidence assembly time, not a claimed timestamp for the earlier
-    synchronization intervention. No other AI tools were reported. Her confirmation does not authorize
-    a commit or push; publication awaits a separate instruction.
+    were not supplied and are not invented. Approximately 12 hours is an estimate, not a timesheet.
+    UTC timestamps record evidence assembly, not an invented time for her earlier synchronization
+    intervention. No other AI tools were reported. Historical test counts remain attributed to Codex
+    tool runs.
+- id: AI-FINAL-ASSEMBLY
+  date_utc: '2026-12-13T05:59:03Z'
+  task_ref: 'Final handoff: group-answer.yml, roster correction, US-06 and submission checks'
+  tool: Codex desktop
+  purpose: Check supplied handoff/ZIP drafts, reconcile owner evidence and assemble the final group
+    record without inventing missing contributions.
+  prompt_excerpt: 'Summary: check all new handoff files, ZIPs and screenshot; verify teammates''
+    work and do necessary submission preparation. Timila confirmed BMK ID 6704860017, approved posting
+    US-06, requested a public-broker test, and then asked to check Raymond''s completed work.'
+  response_excerpt: 'Summary: preserve old local scaffolds in an ignored backup; pull real owner
+    files; assemble Juji drafts and issue #38 stories; distinguish agent/manual checks; clean outdated
+    Timila status notes; correct the confirmed roster ID; integrate Raymond only after his own records
+    arrived; retain the failed public-broker limitation.'
+  decision: adapted
+  reason: Timila supplied the roster correction and approved US-06 publication. Codex performed document/code
+    comparisons, evidence assembly and tool checks. No teammate personal evidence or test result
+    was fabricated, and no missing owner reflection was confirmed on their behalf.
+  output_used: 'Completed group-answer.yml with all seven stories, Timila AI-use cleanup, debugging
+    header correction, cost estimate confirmation provenance, group.yml BMK ID correction, and US-06
+    issue #38 comment 7665517069 updated to include Raymond''s own F-04 record.'
+  verification_method: Inspect ZIP YAML and owner comments, compare cases with fixtures and implementation,
+    preserve teammate personal-file bytes, validate all records/links/roster/AI-entry IDs, and run
+    Python 3.12 tools/project.py check. Retry MQTT observer against test.mosquitto.org:1883 from
+    host and backend container without resetting the running local stack.
+  verification_result: 'All five personal record pairs are present and confirmed; all F-01-F-04 records
+    and US-01-US-07 stories are populated. tools/validate.py and full tools/project.py check passed,
+    including compileall, Python unittest discovery and frontend smoke tests. Initial check subprocesses
+    lacked dependencies because Windows selected the base Python executable; explicitly inheriting
+    the existing Python 3.12 environment site-packages resolved this without source changes. Prior
+    current-code suite: 218 tests, OK with 25 database skips; frontend 14 passed. Requested public-broker
+    retry: host DNS failure, then Docker-side connection closed before MQTT subscription; both exited
+    2. No external end-to-end pass is claimed.'
+  evidence_refs:
+  - evidence/group-answer.yml
+  - evidence/debugging.yml
+  - evidence/cost-benefit.yml
+  - group.yml
+  - README.md
+  - tools/project.py
+  - tools/s07/observe.py
+  - fixtures/scenario-cases.yml
+  limitations: Owner-run records are attributed to the owners; their detailed terminal observations
+    were reviewed rather than independently repeated here. Public MQTT remains unverified. The final
+    merge/build ZIP and Canvas receipt require later verification; neither is claimed completed by
+    this entry. Test timestamp is record assembly time.

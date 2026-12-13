@@ -1,6 +1,4 @@
-# Personal account reviewed and explicitly confirmed by Timila.
-# Code generation and detailed agent-run tests remain attributed to Codex.
-# Manual tests are self-reported at PR level; no exact commands or outcomes are invented.
+# Timila confirmed her personal account; ongoing tool checks remain attributed to Codex.
 student_id: '6704864019'
 reflections:
 - topic: Contribution and attribution
@@ -71,4 +69,5 @@ ai_entry_ids:
 - AI-PR32-REVIEW
 - AI-FINAL-REVIEW-SUMMARY
 - AI-HUMAN-REVIEW
+- AI-FINAL-ASSEMBLY
 integrity_confirmation: true

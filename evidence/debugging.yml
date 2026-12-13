@@ -1,6 +1,5 @@
-# Timila reviewed and confirmed F-02. Other owners must complete their own sections.
-# F-01 BMK, F-03 Earn, F-04 Raymond remain unfinished owner templates.
-# Only edit your assigned case; pull before pushing.
+# F-01 through F-04 are populated from the assigned owners' records.
+# Preserve ownership and stated verification limits; pull before editing.
 cases:
 - id: F-01
   student_id: '6704860017'
