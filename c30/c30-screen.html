@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>C30 on screen</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.45 system-ui,sans-serif;margin:0;color:#1a1a1a;background:#f3f3f3;height:100vh;display:flex;flex-direction:column}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#fff;border-bottom:1px solid #bbb;padding:10px 16px}
+button,select,input{font:inherit;padding:8px 14px;border:1px solid #666;border-radius:6px;background:#fff}
+button{cursor:pointer}button.main{background:#1a1a1a;color:#fff}button:disabled{opacity:.4;cursor:default}
+#clock{font-size:22px;font-variant-numeric:tabular-nums;min-width:90px}
+main{flex:1;display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:12px;padding:12px;min-height:0;position:relative}
+.box{background:#fff;border:1px solid #bbb;border-radius:8px;padding:16px;overflow:auto}
+table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #999;padding:5px 9px;text-align:left}th{background:#eee}
+iframe{display:block;width:100%;height:100%;border:0}#right{padding:0}#log{padding:16px}
+#cover{position:absolute;inset:0;background:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font-size:20px;padding:24px;z-index:2}
+[hidden]{display:none!important}h2{font-size:20px;margin:0 0 6px}
+#results{background:#fff;border-top:1px solid #bbb;padding:8px 16px;max-height:34vh;overflow:auto}
+</style></head><body>
+<header><label>Operator <input id="who" size="12" placeholder="name"></label>
+<label>Round <select id="round"><option value="practice">Practice</option><option value="task">Task (timed)</option></select></label>
+<label>Method <select id="method"><option value="manual">Manual log</option><option value="prototype">Dashboard</option></select></label>
+<button id="go" class="main">Go</button><button id="stop" disabled>Stop</button><span id="clock">0.0 s</span></header>
+<main><div id="cover">Ready. Press Go to show the question and start the stopwatch.</div>
+<div class="box" id="card"></div><div class="box" id="right"><div id="log"><h2>SHOP-01 shelf weights, morning round</h2><table><tr><th>Time</th><th>Reading ID</th><th>Weight</th></tr>
+<tr><td>08:03</td><td>s07-shelf-l</td><td>815 g</td></tr>
+<tr><td>08:07</td><td>s07-shelf-f</td><td>540 g</td></tr>
+<tr><td>08:09</td><td>s07-shelf-d</td><td>380 g</td></tr>
+<tr><td>08:14</td><td>s07-shelf-m</td><td>490 g</td></tr>
+<tr><td>08:16</td><td>s07-shelf-p</td><td>410 g</td></tr>
+<tr><td>08:19</td><td>s07-shelf-s</td><td>295 g</td></tr>
+<tr><td>08:23</td><td>s07-shelf-e</td><td>710 g</td></tr>
+<tr><td>08:28</td><td>s07-shelf-o</td><td>525 g</td></tr>
+<tr><td>08:30</td><td>s07-shelf-h</td><td>930 g</td></tr>
+<tr><td>08:34</td><td>s07-shelf-b</td><td>800 g</td></tr>
+<tr><td>08:36</td><td>s07-shelf-c</td><td>620 g</td></tr>
+<tr><td>08:41</td><td>s07-shelf-k</td><td>675 g</td></tr>
+<tr><td>08:45</td><td>s07-shelf-n</td><td>760 g</td></tr>
+<tr><td>08:48</td><td>s07-shelf-q</td><td>880 g</td></tr>
+<tr><td>08:52</td><td>s07-shelf-t</td><td>720 g</td></tr>
+<tr><td>08:56</td><td>s07-shelf-i</td><td>585 g</td></tr>
+<tr><td>09:00</td><td>s07-shelf-g</td><td>465 g</td></tr>
+<tr><td>09:02</td><td>s07-shelf-a</td><td>450 g</td></tr>
+<tr><td>09:05</td><td>s07-shelf-j</td><td>350 g</td></tr>
+<tr><td>09:08</td><td>s07-shelf-r</td><td>640 g</td></tr>
+</table></div><iframe id="dash" title="Dashboard"></iframe></div></main>
+<div id="results"><b>Results</b> <button id="copy">Copy</button><table><thead><tr><th>Operator</th><th>Round</th><th>Method</th><th>Seconds</th><th>Finished</th></tr></thead><tbody></tbody></table></div>
+<script>
+const $=s=>document.querySelector(s), dash=new URLSearchParams(location.search).get('dash')||'http://127.0.0.1:18080/';
+let t0=0,timer=0;const runs=[];
+const load=()=>{$('#dash').src=dash};load();
+function cover(text){$('#cover').hidden=false;$('#cover').textContent=text}
+function card(x,y){const X=x.toUpperCase(),Y=y.toUpperCase();$('#card').innerHTML=`<h2>Which shelf needs restocking?</h2><p>A shelf needs restocking when its weight is <b>below 500 g</b>.</p><table><tr><th>Shelf</th><th>Reading ID</th></tr><tr><td>${X}</td><td>s07-shelf-${x}</td></tr><tr><td>${Y}</td><td>s07-shelf-${y}</td></tr></table><p>Look up both readings. Then say out loud:</p><ol><li>the weight of shelf ${X} and of shelf ${Y}</li><li>for each shelf, whether it needs restocking</li></ol>`}
+$('#go').onclick=()=>{const manual=$('#method').value==='manual';$('#round').value==='task'?card('a','b'):card('c','d');
+ $('#log').hidden=!manual;$('#dash').hidden=manual;$('#right').scrollTop=0;$('#cover').hidden=true;
+ for(const s of ['#go','#round','#method','#who'])$(s).disabled=true;$('#stop').disabled=false;
+ t0=performance.now();timer=setInterval(()=>$('#clock').textContent=((performance.now()-t0)/1000).toFixed(1)+' s',100)};
+$('#stop').onclick=()=>{const s=((performance.now()-t0)/1000).toFixed(1);clearInterval(timer);$('#clock').textContent=s+' s';
+ const r=[$('#who').value||'?',$('#round').value,$('#method').value,s,new Date().toISOString()];runs.push(r);
+ const tr=$('#results tbody').insertRow();r.forEach(v=>tr.insertCell().textContent=v);load();
+ for(const q of ['#go','#round','#method','#who'])$(q).disabled=false;$('#stop').disabled=true;cover('Stopped. Choose the next run, then press Go.')};
+$('#copy').onclick=async()=>{await navigator.clipboard.writeText(['operator,round,method,seconds,finished',...runs.map(r=>r.join(','))].join('\n'));$('#copy').textContent='Copied'};
+addEventListener('beforeunload',e=>{if(runs.length)e.preventDefault()});
+</script></body></html>

@@ -1,0 +1,96 @@
+# Draft of the shared parts of evidence/group-answer.yml (Juji). Not evidence yet: check it first.
+# The seven stories go under "requirements" when all owners have sent them.
+architecture: >-
+  SHOP-01 is a simulated shop with four sensors (camera feature token, product selection, shelf
+  weight, customer count) and four actuators (camera shutter, product display, shelf indicator,
+  entrance display). Docker Compose runs nine services, plus a one-shot service that creates the
+  secrets and the run ID.
+  Telemetry: the sensors read the shop simulation and publish to a private MQTT broker inside the
+  gateway container. The gateway checks each message and relays it to the application broker on
+  128-354/s07/{run_id}/telemetry/SHOP-01 with QoS 1. The application broker is the local
+  public-broker service, or test.mosquitto.org. Ingestion checks the envelope, the run and the values,
+  removes a token that is not allowed, and puts the message in a queue. A worker first commits the
+  original message to raw_events, then applies the rules, then commits the typed row to
+  telemetry_events. FastAPI reads PostgreSQL, and nginx serves the dashboard.
+  Commands: the dashboard sends a command to FastAPI with the operator token. The backend checks the
+  operator scope and publishes to the command topic. The gateway relays it to SHOP-01, which applies it
+  and sends a separate report on the state topic, quoting the command ID. The dashboard shows
+  "observed" only after that report, so a sent command is never shown as a completed one.
+  One event ID stays the same from the sensor to the dashboard. Ingestion logs every step and records it
+  in ingestion_trace_events, including the reason for a rejected or suppressed message.
+  Main choices: two brokers, so that devices never need internet access (D-010); raw and typed data in
+  separate tables, so that a failed SQL write does not lose the original (D-009); no automatic replay,
+  so that a missed event stays visible as missed (D-015). DECISIONS.md gives the options and the
+  trade-offs.
+baseline_differences: >-
+  The Lesson 11 starter simulated a connected home with temperature, PM2.5, smoke and gas sensors, an
+  air conditioner and fans. We kept its service structure, its finite-number check, its safe 503 answer
+  when the database is down, and its way of matching state reports to commands, and adapted them to S07.
+  Replaced: the sensors, the actuators and the dashboard now belong to SHOP-01. Public topics follow
+  128-354/s07/{run_id}/... instead of iot-class/{run_id}/gw. The baseline kept the raw message and the
+  typed values in one row; we store them in two tables.
+  Added: the rules for low stock (below 500 g) and full (10 persons or more); token suppression, a separate token table and erasure after 24 hours; operator-only
+  commands (the baseline command endpoint had no access check); Event lookup and automatic refresh on the
+  dashboard; the s07 command-line tool to inject fixtures, observe MQTT, arm a
+  fault and reset one run; CI probes for SHOP-01.
+  Security: the baseline had a fixed database password in compose.yaml. Ours is generated at first
+  start, together with the operator token, and is not in the repository.
+  Removed: the fictional personal-records feature with its demo tokens. We kept only its idea of bearer
+  tokens with scopes.
+  Still in the code: the Lesson 11 device classes, the device registration API and the old device list.
+  The gateway, the backend and the environment service still load that list, but only SHOP-01 sensors
+  run.
+startup_refs:
+  - README.md
+  - compose.yaml
+  - compose.external.yaml
+  - tools/s07/secrets-init.sh
+  - database/init.sql
+responsible_data_handling: >-
+  All data is synthetic. The token is a fixed text (synthetic-token-A), not a face image, a face
+  template or a person. No real images, identities or paid recognition services are used. We still
+  handle the token as if it came from a real camera.
+  Purpose: in a real shop, a face token could recognise the same visitor again. None of our functions
+  needs that. Product information uses the product code, low stock uses the weight, and full uses the
+  count.
+  Lawful access: Thailand's PDPA lists biometric data as sensitive in Section 26. Collecting it needs
+  explicit consent, with few exceptions. A real shop would have to inform visitors, ask for explicit
+  consent, and offer the same service to people who refuse. In the prototype only an operator can send
+  commands, such as close shutter.
+  Collection limit: when the shutter is closed, the sensor sends no token. Ingestion also drops any
+  token marked as not allowed, before the queue, the raw table and the SQL tables. The trace keeps only
+  the event ID and "suppressed". Logs do not show token values.
+  Short retention and erasure: an allowed token is stored only in feature_tokens. It is deleted once it
+  is older than 24 hours; the check runs at start and every minute. A token that arrives too old is
+  never stored. The 24 hours come from the scenario, not from the PDPA.
+  Rights: the PDPA gives people the right to access and copy their data (Section 30), to object
+  (Section 32), to erasure (Section 33) and to restrict use (Section 34), and consent can be withdrawn.
+  The prototype has automatic erasure, but no function for requests from one person, because no person
+  is behind the data. A real system would need one.
+  Non-identifying alternative: a customer count, a shelf weight and a product selection without a
+  visitor ID give the operator the same product, low-stock and full functions. They cannot recognise a
+  returning visitor, and this shop does not need that. They also need no biometric consent and leave
+  much less to protect. They are not free of risk: combined with times, payments or camera images, they
+  could still point to a person. We therefore recommend the count and selection design, with the
+  shutter closed by default. The prototype starts with the shutter open, so that the collection rule
+  can be shown.
+limitations: >-
+  Simulation: all devices are simulated. The shop simulation starts with fixed values (450 g,
+  9 customers, P-01), so it does not show real sensor noise or faults. There is no command to open the
+  shutter again; this needs a restart of the environment service.
+  Public broker: the run through test.mosquitto.org is not verified. The broker did not complete a login
+  in our tries on 2026-12-12, and two other groups reported the same problem. All results come from the
+  local broker.
+  Security: the MQTT brokers accept anonymous clients and use no encryption. The operator check protects
+  our API, but not a message sent straight to the broker. A random run ID only makes the topic harder to
+  guess. An allowed token crosses the broker in plain text. The read API and the dashboard have no login. Before real use, the system needs broker accounts,
+  TLS and a login for reading.
+  Reliability: the command history is kept in memory and is lost when the backend restarts. Raw and typed
+  data share one PostgreSQL server, so an outage stops both. An event that misses the SQL write is not
+  replayed. Expired tokens can stay for up to about a minute, or longer while ingestion is stopped.
+  Testing: the phone view was tested in a 390 px browser window, not on a physical phone. Many
+  technical checks were run by AI agents, and the team members reviewed the reports.
+  Benefit: in our stopwatch test the dashboard was 3.6 s slower than the manual log, with one operator and
+  a short log. We claim no time saving. A test with a longer log and more operators is the next step.
+  Next improvements: a login and encryption for MQTT, the shutter closed by default, and removal of the old
+  Lesson 11 device code.
