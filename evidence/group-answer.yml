@@ -70,11 +70,10 @@ responsible_data_handling: 'All data is synthetic. The token is fixed synthetic 
   . This is a synthetic design explanation, not a claim of deployment compliance.'
 limitations: 'Simulation: all devices are simulated. The shop simulation starts with fixed values
   (450 g, 9 customers, P-01), so it does not show real sensor noise or faults. There is no command
-  to open the shutter again; this needs a restart of the environment service. Public broker: the
-  run through test.mosquitto.org is not verified. The broker did not complete a login in our tries
-  on 2026-12-12, and two other groups reported the same problem. All pipeline results come from the
-  local broker. A further Codex observer retry on 2026-12-13 before 03:42 UTC also failed to connect
-  (exit code 2); it did not establish a successful external telemetry/command/state path. Security:
+  to open the shutter again; this needs a restart of the environment service. Public broker: only
+  one telemetry path is verified on test.mosquitto.org (last paragraph). Earlier tries on 2026-12-12
+  and early 2026-12-13 failed (connection closed, DNS failure, exit code 2). All other pipeline
+  results come from the local broker. Security:
   the MQTT brokers accept anonymous clients and use no encryption. The operator check protects our
   API, but not a message sent straight to the broker. A random run ID only makes the topic harder
   to guess. An allowed token crosses the broker in plain text. The read API and the dashboard have
@@ -89,12 +88,11 @@ limitations: 'Simulation: all devices are simulated. The shop simulation starts 
   a login and encryption for MQTT, the shutter closed by default, and removal of the old Lesson 11
   device code. All five members have now supplied personal evidence and all four failure records
   are populated. Raymond''s personally executed F-04 runs are recorded in debugging.yml. BMK''s ID
-  was confirmed by Timila as 6704860017 and corrected in group.yml. Successful YAML checks do not
-  establish the unverified public-broker path. Requested retry on 2026-12-13 by 03:59:21 UTC: the
-  host observer failed DNS resolution (exit 2); the Docker backend observer reached the broker but
-  the connection closed before MQTT subscription (exit 2). Neither attempt verified telemetry, SQL/API
-  agreement or command/state correlation over the public broker. The ordinary local stack was not
-  reset or stopped.'
+  was confirmed by Timila as 6704860017 and corrected in group.yml. Public-broker run: on 2026-12-13, once
+  test.mosquitto.org was reachable again, Juji ran the README section 9 flow once on a fresh run ID.
+  The observer (exit 0) saw SHOP-01 event s07-trace-01 at 09:35:49Z (450 g, QoS 1, not retained) and
+  SQL held shelf_weight 450 g low_stock. The raw table, API, dashboard, commands and a second clean
+  start were not checked over the public broker.'
 requirements:
 - id: US-01
   implementation: 'A shop operator opens the dashboard on a phone and sees the latest SHOP-01 shelf
